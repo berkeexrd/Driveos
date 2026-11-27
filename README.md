@@ -6,6 +6,14 @@ DriveOS delivers a Tesla-inspired dark frosted-glass driving dashboard with zero
 
 ---
 
+## Showcase
+
+[![DriveOS 1080p Showcase](showcase/preview.png)](showcase/DriveOS-Showcase.mp4)
+
+▶ **[Watch DriveOS Showcase Video (1080p MP4)](showcase/DriveOS-Showcase.mp4)**
+
+---
+
 ## Operating Modes
 
 | Mode | Target | Entry Point / APK | Summary |
