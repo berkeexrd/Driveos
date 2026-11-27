@@ -1,13 +1,48 @@
 syntax = "proto3";
 
-// Proto DataStore schema for app-global settings (owned by :core:data; extend additively,
-// never reuse field numbers).
+// Proto DataStore schema for app-global settings + active profile cache (owned by :core:data;
+// extend additively, never reuse field numbers).
 option java_package = "com.driveos.core.data.proto";
 option java_multiple_files = true;
+
+message ThemeSettingsProto {
+  int32 accent_argb = 1;
+  float font_scale = 2;
+  string icon_pack = 3;
+  float corner_radius_scale = 4;
+  string animation_intensity = 5;
+  bool glass_blur_enabled = 6;
+  string day_night_mode = 7;
+  string lite_mode_override = 8;
+}
+
+message SpeedAlertSettingsProto {
+  bool enabled = 1;
+  int32 tolerance_kph = 2;
+  bool audio_enabled = 3;
+}
+
+message UnitSettingsProto {
+  string speed_unit = 1;
+  string temperature_unit = 2;
+  bool use_24_hour_clock = 3;
+}
+
+message WidgetArrangementProto {
+  string layout_mode = 1;
+  repeated string ordered_visible_widgets = 2;
+  repeated string hidden_widgets = 3;
+}
 
 message AppSettingsProto {
   string active_profile_id = 1;
   bool onboarding_completed = 2;
   bool telemetry_enabled = 3;
   string last_dock_destination = 4;
+  ThemeSettingsProto theme = 5;
+  SpeedAlertSettingsProto speed_alert = 6;
+  UnitSettingsProto units = 7;
+  string preferred_nav_app = 8;
+  repeated WidgetArrangementProto arrangements = 9;
+  bool has_active_cache = 10;
 }

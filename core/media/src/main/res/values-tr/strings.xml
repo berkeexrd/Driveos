@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="driveos_notification_listener_label">DriveOS medya ve mesajlar</string>
+    <string name="driveos_message_sensitive_hidden">Hassas içerik gizlendi</string>
+    <string name="driveos_call_state_unavailable">Arama durumu için bildirim erişimi gerekli</string>
+    <string name="driveos_call_state_no_telephony">Bu cihaz arama yapamaz veya aramaları izleyemez</string>
+</resources>

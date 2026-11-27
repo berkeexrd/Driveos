@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="driveos_notification_listener_label">DriveOS media &amp; messages</string>
+    <string name="driveos_message_sensitive_hidden">Sensitive content hidden</string>
+    <string name="driveos_call_state_unavailable">Call status needs notification access</string>
+    <string name="driveos_call_state_no_telephony">This device cannot place or observe calls</string>
+</resources>

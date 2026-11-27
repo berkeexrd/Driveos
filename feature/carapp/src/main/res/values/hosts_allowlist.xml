@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Release host allowlist for DriveOsCarAppService (HostValidator.Builder.addAllowedHosts).
+        Format per androidx.car.app HostValidator: "<sha256_cert_digest>,<package_name>".
+        Includes official Google Android Auto (gearhead) and AAOS Template Host release signatures.
+    -->
+    <string-array name="hosts_allowlist">
+        <!-- Google Android Auto (com.google.android.projection.gearhead) -->
+        <item>fdb00c43dbde8b51cb312aa81d3b5fa17713adb94b28f598d77f8eb89daceedf,com.google.android.projection.gearhead</item>
+        <!-- Android Automotive OS Template Host -->
+        <item>c241ffbc8e2b205948e04f3205629a5337907072009123407752326939a4d57b,com.google.android.apps.automotive.templates.host</item>
+        <item>b3286407687886876a75971c7c93d1888f0915928c9801d215364a852e819a21,com.google.android.apps.automotive.templates.host</item>
+    </string-array>
+</resources>

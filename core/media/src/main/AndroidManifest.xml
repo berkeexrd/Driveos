@@ -1,2 +1,45 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Package visibility (API 30+) needed by this module; merged into the app manifest. No QUERY_ALL_PACKAGES. -->
+    <queries>
+        <!-- MediaAccessIntents resolve-checks before choosing the best Settings deep link. -->
+        <intent>
+            <action android:name="android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS" />
+        </intent>
+        <intent>
+            <action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" />
+        </intent>
+        <!-- CommsRepositoryImpl.call(): detect a dialer (incl. Bluetooth dialers on head units without telephony). -->
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+            <data android:scheme="tel" />
+        </intent>
+        <!-- App labels for media sources (most players expose a MediaBrowserService). -->
+        <intent>
+            <action android:name="android.media.browse.MediaBrowserService" />
+        </intent>
+    </queries>
+
+    <application>
+        <!--
+            Single NotificationListenerService for DriveOS (ADR-011): its enabled state grants
+            MediaSessionManager.getActiveSessions() access (universal media control) and it feeds the
+            distraction-safe message / call-notification pipeline. Bound only by the system
+            (BIND_NOTIFICATION_LISTENER_SERVICE); notification content is kept in memory only.
+        -->
+        <service
+            android:name="com.driveos.core.media.listener.DriveNotificationListener"
+            android:exported="true"
+            android:label="@string/driveos_notification_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+            <!-- API 31+: default notification types delivered to the listener (user can change them). -->
+            <meta-data
+                android:name="android.service.notification.default_filter_types"
+                android:value="conversations|alerting|ongoing" />
+        </service>
+    </application>
+</manifest>

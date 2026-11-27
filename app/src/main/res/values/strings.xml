@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">DriveOS</string>
+    <string name="nav_fgs_channel_name">Active Navigation</string>
+    <string name="nav_fgs_channel_desc">Ongoing guidance status while navigating in DriveOS</string>
+    <string name="nav_fgs_routing_title">Calculating route…</string>
+    <string name="nav_fgs_active_title">Navigating to %1$s</string>
+    <string name="nav_fgs_stop_action">Stop</string>
 </resources>

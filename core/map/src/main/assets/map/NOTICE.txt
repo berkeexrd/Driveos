@@ -1,0 +1,23 @@
+DriveOS Map Data & Rendering Notices
+====================================
+
+1. OpenStreetMap Data (ODbL 1.0)
+   Map data © OpenStreetMap contributors.
+   Licensed under the Open Database License (ODbL) 1.0:
+   https://www.openstreetmap.org/copyright
+
+2. OpenFreeMap Vector Tiles
+   Default vector tiles served by OpenFreeMap (https://openfreemap.org).
+   Attribution: OpenFreeMap © OpenMapTiles Data from OpenStreetMap.
+
+3. OpenMapTiles Schema (CC-BY 4.0)
+   Vector tile schema © OpenMapTiles (https://openmaptiles.org),
+   licensed under Creative Commons Attribution 4.0 International (CC-BY 4.0).
+
+4. MapLibre Native (BSD-2-Clause)
+   MapLibre GL Native Android SDK (https://maplibre.org),
+   licensed under the 2-Clause BSD License.
+
+5. Bundled Test Fixtures (assets/map/fixtures/14/9510..9511/6140..6141.pbf)
+   Real OpenFreeMap vector tiles covering Karaköy / Galata / Taksim, Istanbul
+   (z14 tiles x=9510..9511, y=6140..6141). Data © OpenStreetMap contributors (ODbL 1.0).

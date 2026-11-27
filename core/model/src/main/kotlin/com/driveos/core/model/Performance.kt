@@ -81,8 +81,8 @@ data class PerformancePolicy(
 /** Source of the ambient day/night decision. */
 enum class AmbientSource { SOLAR_CALCULATION, LIGHT_SENSOR, TIME_OF_DAY_FALLBACK }
 
-/** Source of the outside temperature. */
-enum class TemperatureSource { OBD, VEHICLE, DEVICE_SENSOR, NONE }
+/** Where [AmbientState.outsideTempC] came from. WEATHER_SERVICE = network weather (e.g. Open-Meteo) for the last fix. */
+enum class TemperatureSource { OBD, VEHICLE, DEVICE_SENSOR, WEATHER_SERVICE, NONE }
 
 /**
  * Ambient conditions for the status pill and automatic day/night switching.

@@ -1,0 +1,603 @@
+package com.driveos.feature.dashboard
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.driveos.core.model.AmbientRepository
+import com.driveos.core.model.CommsRepository
+import com.driveos.core.model.Destination
+import com.driveos.core.model.DestinationRepository
+import com.driveos.core.model.DockDestination
+import com.driveos.core.model.DriveClock
+import com.driveos.core.model.DrivingStateRepository
+import com.driveos.core.model.FavoriteContact
+import com.driveos.core.model.HandoffResult
+import com.driveos.core.model.ImportMode
+import com.driveos.core.model.MediaArtworkProvider
+import com.driveos.core.model.MediaCommand
+import com.driveos.core.model.MediaRepository
+import com.driveos.core.model.NavApp
+import com.driveos.core.model.NavigationHandoff
+import com.driveos.core.model.NavigationRepository
+import com.driveos.core.model.ObdReading
+import com.driveos.core.model.ObdRepository
+import com.driveos.core.model.OverspeedMonitor
+import com.driveos.core.model.PerformanceMonitor
+import com.driveos.core.model.ProfileRepository
+import com.driveos.core.model.SettingsRepository
+import com.driveos.core.model.SpeedLimitRepository
+import com.driveos.core.model.VehicleInputAction
+import com.driveos.core.model.VehicleInputDispatcher
+import com.driveos.core.model.VehicleRepository
+import com.driveos.core.model.VoiceAssistant
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.UUID
+import javax.inject.Inject
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class DashboardViewModel @Inject constructor(
+    private val vehicleRepository: VehicleRepository,
+    private val speedLimitRepository: SpeedLimitRepository,
+    private val overspeedMonitor: OverspeedMonitor,
+    private val obdRepository: ObdRepository,
+    private val navigationRepository: NavigationRepository,
+    private val navigationHandoff: NavigationHandoff,
+    private val mediaRepository: MediaRepository,
+    private val mediaArtworkProvider: MediaArtworkProvider,
+    private val commsRepository: CommsRepository,
+    private val settingsRepository: SettingsRepository,
+    private val profileRepository: ProfileRepository,
+    private val destinationRepository: DestinationRepository,
+    private val performanceMonitor: PerformanceMonitor,
+    private val ambientRepository: AmbientRepository,
+    private val drivingStateRepository: DrivingStateRepository,
+    private val voiceAssistant: VoiceAssistant,
+    private val vehicleInputDispatcher: VehicleInputDispatcher,
+    private val clock: DriveClock,
+) : ViewModel() {
+
+    private val overlayState = MutableStateFlow(DashboardOverlayState())
+    private val artworkFlow = MutableStateFlow<ImageBitmap?>(null)
+
+    private val clockTicks: Flow<Pair<Long, Long>> = flow {
+        while (true) {
+            emit(clock.nowEpochMs() to clock.elapsedRealtimeMs())
+            delay(15_000L)
+        }
+    }
+
+    private val latestObdReading: Flow<ObdReading?> = obdRepository.readings
+        .map<ObdReading, ObdReading?> { it }
+        .onStart { emit(null) }
+
+    private val vehicleBundle = combine(
+        vehicleRepository.vehicleState,
+        vehicleRepository.locationAvailability,
+        speedLimitRepository.speedLimit,
+        overspeedMonitor.alert,
+        combine(obdRepository.connectionState, latestObdReading, ::Pair),
+    ) { vehicle, locAvail, limit, alert, (obdConn, obdRead) ->
+        VehicleBundle(vehicle, locAvail, limit, alert, obdConn, obdRead)
+    }
+
+    private val navigationBundle = combine(
+        navigationRepository.state,
+        navigationRepository.quickDestinationEtas,
+        destinationRepository.home,
+        destinationRepository.work,
+        combine(destinationRepository.favorites, destinationRepository.recents, ::Pair),
+    ) { navState, quickEtas, home, work, (favs, recents) ->
+        NavigationBundle(navState, quickEtas, home, work, favs, recents)
+    }
+
+    private val mediaAndCommsBundle = combine(
+        combine(mediaRepository.state, mediaRepository.accessState, mediaRepository.sources, artworkFlow, ::MediaBundle),
+        combine(
+            commsRepository.favorites,
+            commsRepository.messages,
+            commsRepository.callState,
+            commsRepository.access,
+            ::CommsBundle,
+        ),
+        ::Pair,
+    )
+
+    private val settingsBundle = combine(
+        settingsRepository.appSettings,
+        profileRepository.activeProfile,
+        profileRepository.profiles,
+        combine(
+            settingsRepository.theme,
+            settingsRepository.arrangements,
+            settingsRepository.speedAlertSettings,
+            settingsRepository.units,
+            settingsRepository.preferredNavApp,
+            ::ProfileSettingsBundle,
+        ),
+    ) { app, active, profiles, profSettings ->
+        SettingsBundle(app, active, profiles, profSettings)
+    }
+
+    private val systemBundle = combine(
+        combine(performanceMonitor.thermal, performanceMonitor.policy, ambientRepository.state, ::Triple),
+        combine(drivingStateRepository.drivingState, drivingStateRepository.uxRestrictions, voiceAssistant.state, ::Triple),
+        clockTicks,
+        overlayState,
+    ) { (thermal, policy, ambient), (driving, ux, voice), (nowMs, elapsedMs), overlay ->
+        SystemBundle(thermal, policy, ambient, driving, ux, voice, nowMs, elapsedMs, overlay)
+    }
+
+    val uiState: StateFlow<DashboardUiState> = combine(
+        vehicleBundle,
+        navigationBundle,
+        mediaAndCommsBundle,
+        settingsBundle,
+        systemBundle,
+    ) { v, n, (m, c), s, sys ->
+        DashboardUiState(
+            vehicle = v.vehicle,
+            locationAvailability = v.locationAvailability,
+            speedLimit = v.speedLimit,
+            overspeedAlert = v.overspeedAlert,
+            obdConnection = v.obdConnection,
+            latestObdReading = v.latestObdReading,
+            navigation = n.navigation,
+            quickEtas = n.quickEtas,
+            homeDestination = n.home,
+            workDestination = n.work,
+            favoriteDestinations = n.favorites,
+            recentDestinations = n.recents,
+            media = m.state,
+            mediaAccess = m.access,
+            mediaSources = m.sources,
+            mediaArtwork = m.artwork,
+            favoriteContacts = c.favorites,
+            messages = c.messages,
+            callState = c.callState,
+            commsAccess = c.access,
+            appSettings = s.appSettings,
+            activeProfile = s.activeProfile,
+            profiles = s.profiles,
+            theme = s.profileSettings.theme,
+            arrangements = s.profileSettings.arrangements,
+            speedAlertSettings = s.profileSettings.speedAlert,
+            units = s.profileSettings.units,
+            preferredNavApp = s.profileSettings.preferredNavApp,
+            thermal = sys.thermal,
+            performancePolicy = sys.policy,
+            ambient = sys.ambient,
+            drivingState = sys.drivingState,
+            uxRestrictions = sys.uxRestrictions,
+            voiceState = sys.voiceState,
+            nowEpochMs = sys.nowEpochMs,
+            elapsedRealtimeMs = sys.elapsedRealtimeMs,
+            overlay = sys.overlay,
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = DashboardUiState(
+            nowEpochMs = clock.nowEpochMs(),
+            elapsedRealtimeMs = clock.elapsedRealtimeMs(),
+        ),
+    )
+
+    /** Global vehicle input stream (focus actions are consumed by [DashboardRoute]). */
+    val inputActions: SharedFlow<VehicleInputAction> = vehicleInputDispatcher.actions
+
+    init {
+        refreshInstalledNavApps()
+        observeMediaArtwork()
+        observeVehicleInputActions()
+    }
+
+    private fun refreshInstalledNavApps() {
+        viewModelScope.launch {
+            val apps = runCatching { navigationHandoff.installedApps() }
+                .getOrDefault(listOf(NavApp.BUILT_IN))
+            overlayState.update { it.copy(installedNavApps = apps) }
+        }
+    }
+
+    private fun observeMediaArtwork() {
+        viewModelScope.launch {
+            mediaRepository.state
+                .map { it.track?.artworkKey }
+                .distinctUntilChanged()
+                .collect { key ->
+                    artworkFlow.value = if (key == null) {
+                        null
+                    } else {
+                        runCatching {
+                            mediaArtworkProvider.artwork(key, maxSizePx = ARTWORK_MAX_PX)?.asImageBitmap()
+                        }.getOrNull()
+                    }
+                }
+        }
+    }
+
+    private fun observeVehicleInputActions() {
+        viewModelScope.launch {
+            vehicleInputDispatcher.actions.collect { action ->
+                when (action) {
+                    VehicleInputAction.MediaPlayPause -> mediaRepository.send(MediaCommand.TogglePlayPause)
+                    VehicleInputAction.MediaNext -> mediaRepository.send(MediaCommand.Next)
+                    VehicleInputAction.MediaPrevious -> mediaRepository.send(MediaCommand.Previous)
+                    VehicleInputAction.Voice -> voiceAssistant.trigger()
+                    VehicleInputAction.NavHome -> {
+                        val home = uiState.value.homeDestination
+                        if (home != null) {
+                            launchNavigation(home, appOverride = null)
+                        } else {
+                            overlayState.update { it.copy(activeDockOverlay = DockDestination.NAVIGATION) }
+                        }
+                    }
+                    VehicleInputAction.Back -> {
+                        overlayState.update { cur ->
+                            when {
+                                cur.isCustomizingLayout -> cur.copy(isCustomizingLayout = false)
+                                cur.activeDockOverlay != null -> cur.copy(activeDockOverlay = null)
+                                else -> cur
+                            }
+                        }
+                    }
+                    else -> Unit // Directional focus/rotary handled by Compose FocusManager in DashboardRoute
+                }
+            }
+        }
+    }
+
+    fun onResume() {
+        mediaRepository.refreshAccess()
+        commsRepository.refreshAccess()
+        vehicleRepository.onPermissionsChanged()
+        refreshInstalledNavApps()
+    }
+
+    suspend fun exportProfilesJson(): String = profileRepository.exportJson()
+
+    fun onEvent(event: DashboardEvent) {
+        when (event) {
+            is DashboardEvent.SelectDock -> handleSelectDock(event.destination)
+            DashboardEvent.CloseOverlay -> overlayState.update {
+                it.copy(activeDockOverlay = null, isCustomizingLayout = false)
+            }
+            DashboardEvent.TriggerVoice -> viewModelScope.launch {
+                val triggered = voiceAssistant.trigger()
+                if (!triggered) {
+                    showBanner("Voice assistant unavailable on this device")
+                }
+            }
+            DashboardEvent.DismissBanner -> overlayState.update { it.copy(bannerMessage = null) }
+
+            DashboardEvent.OpenSearch -> overlayState.update {
+                it.copy(activeDockOverlay = DockDestination.NAVIGATION, isCustomizingLayout = false)
+            }
+            is DashboardEvent.UpdateSearchQuery -> {
+                if (!drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
+                    showBanner("Keyboard locked while moving — use Home, Work, or Favorites")
+                    return
+                }
+                overlayState.update { it.copy(searchQuery = event.query, searchError = null) }
+            }
+            DashboardEvent.SubmitSearch -> handleSubmitSearch()
+            is DashboardEvent.NavigateToDestination -> viewModelScope.launch {
+                launchNavigation(event.destination, event.appOverride)
+            }
+            DashboardEvent.StopNavigation -> viewModelScope.launch {
+                navigationRepository.stop()
+            }
+            is DashboardEvent.SaveDestination -> viewModelScope.launch {
+                destinationRepository.save(event.destination)
+                showBanner("Saved ${event.destination.label}")
+            }
+            is DashboardEvent.RemoveDestination -> viewModelScope.launch {
+                destinationRepository.remove(event.destinationId)
+            }
+
+            is DashboardEvent.SendMediaCommand -> viewModelScope.launch {
+                mediaRepository.send(event.command)
+            }
+            is DashboardEvent.SelectMediaSource -> viewModelScope.launch {
+                mediaRepository.selectSource(event.packageName)
+            }
+
+            is DashboardEvent.CallContact -> viewModelScope.launch {
+                commsRepository.call(event.contact)
+            }
+            is DashboardEvent.AddFavoriteContact -> {
+                if (!requireSettingsUnlocked()) return
+                val name = event.name.trim()
+                val phone = event.phoneNumber.trim()
+                if (name.isEmpty() || phone.isEmpty()) return
+                viewModelScope.launch {
+                    commsRepository.addFavorite(
+                        FavoriteContact(
+                            id = UUID.randomUUID().toString(),
+                            name = name,
+                            phoneNumber = phone,
+                        ),
+                    )
+                }
+            }
+            is DashboardEvent.RemoveFavoriteContact -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch {
+                    commsRepository.removeFavorite(event.contactId)
+                }
+            }
+            is DashboardEvent.DismissMessage -> viewModelScope.launch {
+                commsRepository.dismiss(event.key)
+            }
+            is DashboardEvent.ReplyMessage -> {
+                if (!drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
+                    showBanner("Message replies are locked while moving")
+                    return
+                }
+                viewModelScope.launch {
+                    val sent = commsRepository.reply(event.key, event.text)
+                    if (!sent) showBanner("Quick reply not supported by this notification")
+                }
+            }
+
+            DashboardEvent.RefreshObdDevices -> viewModelScope.launch {
+                val devices = runCatching { obdRepository.availableDevices() }.getOrDefault(emptyList())
+                overlayState.update { it.copy(availableObdDevices = devices) }
+            }
+            is DashboardEvent.ConnectObd -> viewModelScope.launch {
+                val result = obdRepository.connect(event.device)
+                result.onFailure { showBanner(it.message ?: "OBD connection failed") }
+            }
+            DashboardEvent.DisconnectObd -> viewModelScope.launch {
+                obdRepository.disconnect()
+            }
+
+            is DashboardEvent.UpdateTheme -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch { settingsRepository.updateTheme(event.transform) }
+            }
+            is DashboardEvent.UpdateSpeedAlert -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch { settingsRepository.updateSpeedAlert(event.transform) }
+            }
+            is DashboardEvent.UpdateUnits -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch { settingsRepository.updateUnits(event.transform) }
+            }
+            is DashboardEvent.SetPreferredNavApp -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch { settingsRepository.setPreferredNavApp(event.app) }
+            }
+            is DashboardEvent.UpdateAppSettings -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch { settingsRepository.updateAppSettings(event.transform) }
+            }
+            is DashboardEvent.CreateProfile -> {
+                if (!requireSettingsUnlocked()) return
+                val name = event.name.trim()
+                if (name.isEmpty()) return
+                viewModelScope.launch {
+                    val created = profileRepository.create(name, event.vehicleName.trim())
+                    profileRepository.setActive(created.id)
+                    showBanner("Switched to profile ${created.name}")
+                }
+            }
+            is DashboardEvent.SelectProfile -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch { profileRepository.setActive(event.profileId) }
+            }
+            is DashboardEvent.DeleteProfile -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch {
+                    profileRepository.delete(event.profileId)
+                        .onFailure { showBanner(it.message ?: "Cannot delete the last profile") }
+                }
+            }
+            is DashboardEvent.ImportProfiles -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch {
+                    profileRepository.importJson(event.json, event.mode)
+                        .onSuccess { summary ->
+                            showBanner("Imported ${summary.profilesImported} profiles, ${summary.destinationsImported} places")
+                        }
+                        .onFailure { err ->
+                            showBanner(err.message ?: "Profile import failed")
+                        }
+                }
+            }
+            is DashboardEvent.ReportBackupMessage -> showBanner(event.message)
+
+            is DashboardEvent.OpenCustomization -> {
+                if (!requireSettingsUnlocked()) return
+                overlayState.update {
+                    it.copy(
+                        isCustomizingLayout = true,
+                        customizingMode = event.mode,
+                        activeDockOverlay = null,
+                    )
+                }
+            }
+            DashboardEvent.CloseCustomization -> overlayState.update {
+                it.copy(isCustomizingLayout = false)
+            }
+            is DashboardEvent.SelectCustomizationMode -> overlayState.update {
+                it.copy(customizingMode = event.mode)
+            }
+            is DashboardEvent.MoveWidget -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch {
+                    val current = uiState.value.arrangementFor(event.mode)
+                    settingsRepository.updateArrangement(current.move(event.fromIndex, event.toIndex))
+                }
+            }
+            is DashboardEvent.ToggleWidgetVisibility -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch {
+                    val current = uiState.value.arrangementFor(event.mode)
+                    val next = if (event.visible) current.show(event.widget) else current.hide(event.widget)
+                    settingsRepository.updateArrangement(next)
+                }
+            }
+            is DashboardEvent.ResetArrangement -> {
+                if (!requireSettingsUnlocked()) return
+                viewModelScope.launch { settingsRepository.resetArrangement(event.mode) }
+            }
+        }
+    }
+
+    private fun handleSelectDock(destination: DockDestination) {
+        val current = overlayState.value.activeDockOverlay
+        val next = if (current == destination) null else destination
+        overlayState.update {
+            it.copy(activeDockOverlay = next, isCustomizingLayout = false)
+        }
+        viewModelScope.launch {
+            settingsRepository.updateAppSettings { it.copy(lastDockDestination = destination) }
+            if (next == DockDestination.VEHICLE) {
+                val devices = runCatching { obdRepository.availableDevices() }.getOrDefault(emptyList())
+                overlayState.update { it.copy(availableObdDevices = devices) }
+            }
+        }
+    }
+
+    private fun handleSubmitSearch() {
+        if (!drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
+            showBanner("Search keyboard locked while moving")
+            return
+        }
+        val query = overlayState.value.searchQuery.trim()
+        if (query.isEmpty()) return
+        overlayState.update { it.copy(isSearching = true, searchError = null) }
+        viewModelScope.launch {
+            val near = vehicleRepository.vehicleState.value.location
+            val result = navigationRepository.search(query, near)
+            result.onSuccess { hits ->
+                overlayState.update {
+                    it.copy(
+                        isSearching = false,
+                        searchResults = hits,
+                        searchError = if (hits.isEmpty()) "No matching places found" else null,
+                    )
+                }
+            }.onFailure { err ->
+                overlayState.update {
+                    it.copy(
+                        isSearching = false,
+                        searchError = err.message ?: "Search unavailable",
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun launchNavigation(destination: Destination, appOverride: NavApp?) {
+        val targetApp = appOverride ?: uiState.value.preferredNavApp
+        if (targetApp == NavApp.BUILT_IN) {
+            val result = navigationRepository.startRoute(destination)
+            result.onSuccess {
+                overlayState.update { it.copy(activeDockOverlay = null) }
+            }.onFailure { err ->
+                showBanner(err.message ?: "Unable to start route")
+            }
+        } else {
+            when (val handoff = navigationHandoff.launch(destination, targetApp)) {
+                is HandoffResult.Launched -> {
+                    destinationRepository.recordRecent(destination)
+                    overlayState.update { it.copy(activeDockOverlay = null) }
+                }
+                is HandoffResult.AppNotInstalled -> showBanner("${targetApp.name} is not installed")
+                is HandoffResult.Failed -> showBanner(handoff.message)
+            }
+        }
+    }
+
+    private fun requireSettingsUnlocked(): Boolean {
+        if (!drivingStateRepository.uxRestrictions.value.settingsEditingAllowed) {
+            showBanner("Settings locked while moving — park to edit")
+            return false
+        }
+        return true
+    }
+
+    private fun showBanner(message: String) {
+        overlayState.update { it.copy(bannerMessage = message) }
+    }
+
+    companion object {
+        private const val ARTWORK_MAX_PX = 256
+    }
+}
+
+private data class VehicleBundle(
+    val vehicle: com.driveos.core.model.VehicleState,
+    val locationAvailability: com.driveos.core.model.LocationAvailability,
+    val speedLimit: com.driveos.core.model.SpeedLimit?,
+    val overspeedAlert: com.driveos.core.model.OverspeedAlert,
+    val obdConnection: com.driveos.core.model.ObdConnectionState,
+    val latestObdReading: ObdReading?,
+)
+
+private data class NavigationBundle(
+    val navigation: com.driveos.core.model.NavigationState,
+    val quickEtas: List<com.driveos.core.model.QuickDestinationEta>,
+    val home: Destination?,
+    val work: Destination?,
+    val favorites: List<Destination>,
+    val recents: List<Destination>,
+)
+
+private data class MediaBundle(
+    val state: com.driveos.core.model.MediaState,
+    val access: com.driveos.core.model.MediaAccessState,
+    val sources: List<com.driveos.core.model.MediaSourceInfo>,
+    val artwork: ImageBitmap?,
+)
+
+private data class CommsBundle(
+    val favorites: List<FavoriteContact>,
+    val messages: List<com.driveos.core.model.MessageNotification>,
+    val callState: com.driveos.core.model.CallState,
+    val access: com.driveos.core.model.CommsAccess,
+)
+
+private data class ProfileSettingsBundle(
+    val theme: com.driveos.core.model.ThemeSettings,
+    val arrangements: Map<com.driveos.core.model.LayoutMode, com.driveos.core.model.WidgetArrangement>,
+    val speedAlert: com.driveos.core.model.SpeedAlertSettings,
+    val units: com.driveos.core.model.UnitSettings,
+    val preferredNavApp: NavApp,
+)
+
+private data class SettingsBundle(
+    val appSettings: com.driveos.core.model.AppSettings,
+    val activeProfile: com.driveos.core.model.DriverProfile,
+    val profiles: List<com.driveos.core.model.DriverProfile>,
+    val profileSettings: ProfileSettingsBundle,
+)
+
+private data class SystemBundle(
+    val thermal: com.driveos.core.model.ThermalSnapshot,
+    val policy: com.driveos.core.model.PerformancePolicy,
+    val ambient: com.driveos.core.model.AmbientState,
+    val drivingState: com.driveos.core.model.DrivingState,
+    val uxRestrictions: com.driveos.core.model.UxRestrictions,
+    val voiceState: com.driveos.core.model.VoiceAssistantState,
+    val nowEpochMs: Long,
+    val elapsedRealtimeMs: Long,
+    val overlay: DashboardOverlayState,
+)

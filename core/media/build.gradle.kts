@@ -9,11 +9,12 @@ android {
 
 dependencies {
     api(projects.core.model)
-    implementation(libs.androidx.media3.session)
-    implementation(libs.androidx.media3.common)
-    implementation(libs.androidx.media)
+    // Framework MediaSessionManager/MediaController are used directly (other apps' sessions); NotificationCompat
+    // (MessagingStyle extraction, enabled-listener lookup) and ContextCompat come from core-ktx.
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
-    testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric) {
+        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
+    }
     testImplementation(libs.androidx.test.core)
 }

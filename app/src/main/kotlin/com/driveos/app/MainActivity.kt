@@ -1,26 +1,221 @@
 package com.driveos.app
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.driveos.app.nav.NavigationForegroundService
+import com.driveos.app.onboarding.PermissionOnboardingSheet
+import com.driveos.core.media.MediaAccessIntents
+import com.driveos.core.model.AppSettings
+import com.driveos.core.model.CommsRepository
+import com.driveos.core.model.DrivingState
+import com.driveos.core.model.DrivingStateRepository
+import com.driveos.core.model.MediaAccessState
+import com.driveos.core.model.MediaRepository
+import com.driveos.core.model.NavigationRepository
+import com.driveos.core.model.NavigationState
+import com.driveos.core.model.SettingsRepository
+import com.driveos.core.model.VehicleInputAction
+import com.driveos.core.model.VehicleInputDispatcher
+import com.driveos.core.model.VehicleRepository
+import com.driveos.core.vehicle.input.VehicleKeyEventMapper
 import com.driveos.feature.dashboard.DashboardRoute
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 /**
- * Single activity for Mode A (phone) and Mode C (head unit). Handles all configuration changes itself
- * (see manifest `configChanges`) so resize/rotation never recreates the Activity; Compose re-layouts.
+ * Single activity for Mode A (phone) and Mode C (head unit).
+ *
+ * - Handles all configuration changes without recreation (`configChanges` in manifest; ADR-003).
+ * - Keeps screen awake and runs [NavigationForegroundService] strictly during active guidance.
+ * - Routes steering-wheel keys (`dispatchKeyEvent`) and rotary controllers (`onGenericMotionEvent`)
+ *   into [VehicleInputDispatcher].
+ * - Presents a non-blocking privacy & runtime-permission rationale sheet on first launch (COMPLIANCE §4/§5).
  */
-// Initial activity stub.
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var inputDispatcher: VehicleInputDispatcher
+
+    @Inject
+    lateinit var navigationRepository: NavigationRepository
+
+    @Inject
+    lateinit var vehicleRepository: VehicleRepository
+
+    @Inject
+    lateinit var mediaRepository: MediaRepository
+
+    @Inject
+    lateinit var commsRepository: CommsRepository
+
+    @Inject
+    lateinit var settingsRepository: SettingsRepository
+
+    @Inject
+    lateinit var drivingStateRepository: DrivingStateRepository
+
+    private var locationGranted by mutableStateOf(false)
+    private var onboardingDismissedThisSession by mutableStateOf(false)
+
+    private val locationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        refreshPermissions()
+    }
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) {
+        refreshPermissions()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        refreshPermissions()
+        observeNavigationLifecycle()
+
         setContent {
-            DashboardRoute(modifier = Modifier.fillMaxSize())
+            val appSettings by settingsRepository.appSettings.collectAsState(initial = AppSettings())
+            val drivingState by drivingStateRepository.drivingState.collectAsState()
+            val mediaAccess by mediaRepository.accessState.collectAsState()
+
+            val showOnboarding = !appSettings.onboardingCompleted &&
+                !onboardingDismissedThisSession &&
+                drivingState != DrivingState.MOVING
+
+            Box(modifier = Modifier.fillMaxSize()) {
+                DashboardRoute(modifier = Modifier.fillMaxSize())
+
+                if (showOnboarding) {
+                    PermissionOnboardingSheet(
+                        locationGranted = locationGranted,
+                        notificationAccessGranted = mediaAccess == MediaAccessState.GRANTED,
+                        onRequestLocation = ::requestLocationPermission,
+                        onRequestNotifications = ::requestNotificationPermission,
+                        onOpenNotificationListener = ::openNotificationListenerSettings,
+                        onContinue = ::completeOnboarding,
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPermissions()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val mapped = VehicleKeyEventMapper.mapKeyCode(event.keyCode, event.action, event.repeatCount)
+        if (mapped != null) {
+            val isGlobalHardwareKey = mapped is VehicleInputAction.MediaPlayPause ||
+                mapped is VehicleInputAction.MediaNext ||
+                mapped is VehicleInputAction.MediaPrevious ||
+                mapped is VehicleInputAction.Voice ||
+                mapped is VehicleInputAction.CallAnswer ||
+                mapped is VehicleInputAction.CallEnd
+            if (isGlobalHardwareKey) {
+                inputDispatcher.dispatch(mapped)
+                return true
+            }
+            // Broadcast directional/select/back actions on the bus while still allowing Compose focus to handle them.
+            inputDispatcher.dispatch(mapped)
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_SCROLL) {
+            val isRotary = (event.source and InputDevice.SOURCE_ROTARY_ENCODER) == InputDevice.SOURCE_ROTARY_ENCODER
+            val axis = if (isRotary) MotionEvent.AXIS_SCROLL else MotionEvent.AXIS_VSCROLL
+            val delta = event.getAxisValue(axis)
+            val action = VehicleKeyEventMapper.mapRotaryScroll(delta)
+            if (action != null && inputDispatcher.dispatch(action)) {
+                return true
+            }
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
+    private fun observeNavigationLifecycle() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                navigationRepository.state.collect { state ->
+                    val navigating = state is NavigationState.Active || state is NavigationState.Routing
+                    if (navigating) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        NavigationForegroundService.start(this@MainActivity)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        NavigationForegroundService.stop(this@MainActivity)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun refreshPermissions() {
+        locationGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED || ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        vehicleRepository.onPermissionsChanged()
+        mediaRepository.refreshAccess()
+        commsRepository.refreshAccess()
+    }
+
+    private fun requestLocationPermission() {
+        if (drivingStateRepository.drivingState.value == DrivingState.MOVING) return
+        locationPermissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+        )
+    }
+
+    private fun requestNotificationPermission() {
+        if (drivingStateRepository.drivingState.value == DrivingState.MOVING) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    private fun openNotificationListenerSettings() {
+        runCatching { startActivity(MediaAccessIntents.notificationListenerSettings(this)) }
+    }
+
+    private fun completeOnboarding() {
+        onboardingDismissedThisSession = true
+        lifecycleScope.launch {
+            settingsRepository.updateAppSettings { it.copy(onboardingCompleted = true) }
         }
     }
 }

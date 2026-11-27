@@ -1,28 +1,186 @@
 package com.driveos.feature.dashboard
 
-import androidx.compose.foundation.layout.fillMaxSize
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.Drawable
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.driveos.core.map.DriveMap
-import com.driveos.core.map.DriveMapState
-import com.driveos.core.model.ThemeSettings
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.driveos.core.adaptive.AdaptiveLayoutHost
+import com.driveos.core.model.ImportMode
+import com.driveos.core.model.VehicleInputAction
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
- * Entry point of the adaptive dashboard (all 5 layout modes).
+ * Entry point of the adaptive dashboard (all 5 layout modes, 7 dock destinations, customization engine,
+ * rotary/D-pad focus routing, SAF backup export/import, and launcher app grid).
+ *
+ * Public signature preserved for `:app` (`MainActivity`).
  */
-// Initial dashboard route placeholder.
 @Composable
 fun DashboardRoute(modifier: Modifier = Modifier) {
-    DriveMap(
-        state = DriveMapState(
-            vehicle = null,
-            route = null,
-            accentArgb = ThemeSettings.DEFAULT_ACCENT_ARGB,
-            isNight = true,
-            followVehicle = true,
-            maxFps = 60,
-            useLiteRenderer = false,
-        ),
-        modifier = modifier.fillMaxSize(),
-    )
+    val viewModel: DashboardViewModel = hiltViewModel()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
+
+    // Refresh permissions / notification listener access whenever returning from Android Settings.
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onResume()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Route semantic focus / rotary actions from VehicleInputDispatcher to Compose FocusManager.
+    LaunchedEffect(viewModel, focusManager) {
+        viewModel.inputActions.collect { action ->
+            when (action) {
+                VehicleInputAction.FocusNext -> focusManager.moveFocus(FocusDirection.Next)
+                VehicleInputAction.FocusPrevious -> focusManager.moveFocus(FocusDirection.Previous)
+                VehicleInputAction.FocusUp -> focusManager.moveFocus(FocusDirection.Up)
+                VehicleInputAction.FocusDown -> focusManager.moveFocus(FocusDirection.Down)
+                VehicleInputAction.FocusLeft -> focusManager.moveFocus(FocusDirection.Left)
+                VehicleInputAction.FocusRight -> focusManager.moveFocus(FocusDirection.Right)
+                is VehicleInputAction.Rotary -> {
+                    val dir = if (action.delta >= 0) FocusDirection.Next else FocusDirection.Previous
+                    repeat(kotlin.math.abs(action.delta).coerceAtMost(8)) {
+                        focusManager.moveFocus(dir)
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    // SAF JSON Profile Export (`CreateDocument`) & Import (`OpenDocument`).
+    var pendingImportMode by remember { mutableStateOf(ImportMode.MERGE) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            runCatching {
+                val json = viewModel.exportProfilesJson()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(json.toByteArray(Charsets.UTF_8))
+                    } ?: error("Cannot open output stream")
+                }
+            }.onSuccess {
+                viewModel.onEvent(DashboardEvent.ReportBackupMessage("Profiles exported successfully"))
+            }.onFailure { err ->
+                viewModel.onEvent(DashboardEvent.ReportBackupMessage("Export failed: ${err.message ?: "unknown"}"))
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: error("Cannot read selected file")
+                }
+            }.onSuccess { json ->
+                viewModel.onEvent(DashboardEvent.ImportProfiles(json, pendingImportMode))
+            }.onFailure { err ->
+                viewModel.onEvent(DashboardEvent.ReportBackupMessage("Import failed: ${err.message ?: "unknown"}"))
+            }
+        }
+    }
+
+    // Real installed launcher apps queried from PackageManager (loaded off main thread).
+    val installedApps by produceState<List<LauncherAppItem>>(initialValue = emptyList(), context) {
+        value = withContext(Dispatchers.IO) { queryLauncherApps(context) }
+    }
+
+    AdaptiveLayoutHost(modifier = modifier) { layoutInfo ->
+        DashboardScreen(
+            uiState = uiState,
+            layoutInfo = layoutInfo,
+            onEvent = viewModel::onEvent,
+            installedApps = installedApps,
+            onLaunchApp = { pkg ->
+                runCatching {
+                    val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(launch)
+                    } else {
+                        viewModel.onEvent(DashboardEvent.ReportBackupMessage("Unable to launch $pkg"))
+                    }
+                }
+            },
+            onOpenNotificationAccess = {
+                runCatching {
+                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
+            },
+            onRequestExportProfiles = {
+                exportLauncher.launch("driveos-profiles-backup.json")
+            },
+            onRequestImportProfiles = { mode ->
+                pendingImportMode = mode
+                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+        )
+    }
+}
+
+internal fun queryLauncherApps(context: Context): List<LauncherAppItem> = runCatching {
+    val pm = context.packageManager
+    val selfPkg = context.packageName
+    val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    pm.queryIntentActivities(mainIntent, 0)
+        .mapNotNull { info ->
+            val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+            if (pkg == selfPkg) return@mapNotNull null
+            val label = info.loadLabel(pm)?.toString().orEmpty().ifBlank { pkg }
+            val icon = runCatching { info.loadIcon(pm)?.toSmallBitmap(96)?.asImageBitmap() }.getOrNull()
+            LauncherAppItem(packageName = pkg, label = label, icon = icon)
+        }
+        .distinctBy { it.packageName }
+        .sortedBy { it.label.lowercase() }
+}.getOrDefault(emptyList())
+
+private fun Drawable.toSmallBitmap(sizePx: Int): Bitmap {
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    setBounds(0, 0, sizePx, sizePx)
+    draw(canvas)
+    return bmp
 }
