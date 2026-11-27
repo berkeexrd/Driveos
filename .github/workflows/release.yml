@@ -42,8 +42,27 @@ jobs:
       - name: Run unit & Robolectric tests
         run: ./gradlew testDebugUnitTest --console=plain
 
+      - name: Prepare release signing keystore
+        id: signing
+        if: ${{ secrets.DRIVEOS_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.DRIVEOS_KEYSTORE_BASE64 }}
+        run: |
+          KEYSTORE_PATH="${RUNNER_TEMP}/driveos-release.p12"
+          printf '%s' "${KEYSTORE_B64}" | base64 --decode > "${KEYSTORE_PATH}"
+          echo "keystore_file=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
+
       - name: Build Release, Debug & AAOS APKs
+        env:
+          DRIVEOS_KEYSTORE_FILE: ${{ steps.signing.outputs.keystore_file }}
+          DRIVEOS_KEYSTORE_PASSWORD: ${{ secrets.DRIVEOS_KEYSTORE_PASSWORD }}
+          DRIVEOS_KEY_ALIAS: ${{ secrets.DRIVEOS_KEY_ALIAS }}
+          DRIVEOS_KEY_PASSWORD: ${{ secrets.DRIVEOS_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease :app:assembleDebug :automotive:assembleDebug --console=plain
+
+      - name: Clean up temporary keystore
+        if: always() && steps.signing.outputs.keystore_file != ''
+        run: rm -f "${{ steps.signing.outputs.keystore_file }}"
 
       - name: Stage APK artifacts & SHA-256 checksums
         id: stage
