@@ -6,10 +6,24 @@ import com.driveos.core.model.DestinationRepository
 import com.driveos.core.model.NavigationRepository
 import com.driveos.core.model.PerformanceMonitor
 import com.driveos.core.model.VehicleRepository
+import dagger.BindsOptionalOf
+import dagger.Module
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import java.util.Optional
+
+/**
+ * Hilt optional binding so app modules (`:automotive`, `:app`) can provide a real MVT-backed
+ * [CarMapVectorProvider] while keeping `:feature:carapp` free of any `:core:map` dependency.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class CarAppVectorOptionalModule {
+    @BindsOptionalOf
+    abstract fun optionalCarMapVectorProvider(): CarMapVectorProvider
+}
 
 /**
  * Hilt entry point used by [DriveOsCarAppService] / [DriveOsCarSession] because `CarAppService`
@@ -23,6 +37,7 @@ interface DriveOsCarAppEntryPoint {
     fun destinationRepository(): DestinationRepository
     fun performanceMonitor(): PerformanceMonitor
     fun ambientRepository(): AmbientRepository
+    fun carMapVectorProvider(): Optional<CarMapVectorProvider>
 }
 
 /**
@@ -35,6 +50,7 @@ data class CarAppDependencies(
     val destinationRepository: DestinationRepository,
     val performanceMonitor: PerformanceMonitor,
     val ambientRepository: AmbientRepository,
+    val mapVectorProvider: CarMapVectorProvider? = null,
 ) {
     companion object {
         fun from(context: Context): CarAppDependencies {
@@ -48,6 +64,7 @@ data class CarAppDependencies(
                 destinationRepository = ep.destinationRepository(),
                 performanceMonitor = ep.performanceMonitor(),
                 ambientRepository = ep.ambientRepository(),
+                mapVectorProvider = ep.carMapVectorProvider().orElse(null),
             )
         }
     }

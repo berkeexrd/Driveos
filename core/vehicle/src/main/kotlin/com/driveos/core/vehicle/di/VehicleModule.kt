@@ -19,7 +19,9 @@ import com.driveos.core.vehicle.overspeed.OverspeedMonitorImpl
 import com.driveos.core.vehicle.perf.PerformanceMonitorImpl
 import com.driveos.core.vehicle.perf.TelemetryLoggerImpl
 import com.driveos.core.vehicle.speedlimit.SpeedLimitRepositoryImpl
+import com.driveos.core.vehicle.voice.AndroidTtsSpeaker
 import com.driveos.core.vehicle.voice.VoiceAssistantImpl
+import com.driveos.core.vehicle.voice.VoiceSpeaker
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -68,4 +70,8 @@ abstract class VehicleModule {
     @Binds
     @Singleton
     abstract fun bindVoiceAssistant(impl: VoiceAssistantImpl): VoiceAssistant
+
+    @Binds
+    @Singleton
+    abstract fun bindVoiceSpeaker(impl: AndroidTtsSpeaker): VoiceSpeaker
 }

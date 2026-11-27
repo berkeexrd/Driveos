@@ -35,6 +35,7 @@ dependencies {
     implementation(projects.core.model)
     implementation(projects.core.designsystem)
     implementation(projects.core.adaptive)
+    implementation(projects.core.camera)
     implementation(projects.core.data)
     implementation(projects.core.map)
     implementation(projects.core.media)

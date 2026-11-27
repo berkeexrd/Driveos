@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DriveOS</string>
+    <string name="nav_fgs_channel_name">Aktif Navigasyon</string>
+    <string name="nav_fgs_channel_desc">DriveOS navigasyonu sırasında devam eden rota durumu</string>
+    <string name="nav_fgs_routing_title">Rota hesaplanıyor…</string>
+    <string name="nav_fgs_active_title">%1$s hedefine yönlendiriliyor</string>
+    <string name="nav_fgs_stop_action">Durdur</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">DriveOS\'a Hoş Geldiniz</string>
+    <string name="onboarding_privacy_body">Tüm sürüş verileri cihazınızda kalır. DriveOS\'ta hesap, takip veya reklam yoktur. Harita, rota, adres arama ve hava durumu istekleri yalnızca yapılandırılabilir açık kaynak uç noktalarına gider (OpenFreeMap, OpenStreetMap/FOSSGIS, Open-Meteo).</string>
+    <string name="onboarding_location_title">Konum (GPS hızı, harita ve varış süresi)</string>
+    <string name="onboarding_location_granted_detail">İzin verildi — canlı hız, konum ve rota aktif.</string>
+    <string name="onboarding_location_pending_detail">Yerel olarak işlenir; boştayken arka planda asla toplanmaz.</string>
+    <string name="onboarding_media_title">Medya ve Mesaj Erişimi</string>
+    <string name="onboarding_media_granted_detail">Etkin — evrensel medya denetimi ve güvenli mesaj önizlemeleri aktif.</string>
+    <string name="onboarding_media_pending_detail">Android Ayarları\'nda isteğe bağlı özel erişim. Hiçbir veri saklanmaz veya yüklenmez.</string>
+    <string name="onboarding_notif_title">Navigasyon Bildirimleri</string>
+    <string name="onboarding_notif_detail">Aktif yönlendirme sırasında adım adım rota durumunu gösterir.</string>
+    <string name="onboarding_action_granted">Verildi</string>
+    <string name="onboarding_action_allow">İzin Ver</string>
+    <string name="onboarding_action_enabled">Etkin</string>
+    <string name="onboarding_action_settings">Ayarlar</string>
+    <string name="onboarding_skip">Şimdilik atla</string>
+    <string name="onboarding_open_dashboard">Göstergeyi Aç</string>
+
+    <!-- Secondary Cluster Display -->
+    <string name="cluster_ready_guidance">DriveOS Gösterge</string>
+</resources>

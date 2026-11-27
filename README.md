@@ -17,28 +17,29 @@ DriveOS delivers a Tesla-inspired dark frosted-glass driving dashboard with zero
 
 ---
 
-## Architecture & 13-Module Map
+## Architecture & 14-Module Map
 
-Clean Architecture multi-module Gradle project (Kotlin `2.1.0`, AGP `8.7.3`, KSP — zero `kapt`, Jetpack Compose BOM `2024.12.01`, Hilt `2.54`, Room `2.6.1`, Proto DataStore `1.1.1`, Media3 `1.5.1`, MapLibre `11.7.1`, Car App `1.4.0`):
+Clean Architecture multi-module Gradle project (Kotlin `2.1.0`, AGP `8.7.3`, KSP — zero `kapt`, Jetpack Compose BOM `2024.12.01`, Hilt `2.54`, Room `2.6.1`, Proto DataStore `1.1.1`, Media3 `1.5.1` incl. ExoPlayer RTSP, MapLibre `11.7.1`, Car App `1.4.0`):
 
 ```
 DriveOS/
-├── app/                   # Phone & head-unit APK (Modes A, C, B sender/receiver, AA CarApp entry)
-├── automotive/            # AAOS APK (minSdk 29, CarAppActivity, CarHardwareVehicleAdapter)
+├── app/                   # Phone & head-unit APK (Modes A, C, B sender/receiver, AA CarApp, Secondary Cluster Display)
+├── automotive/            # AAOS APK (minSdk 29, CarAppActivity, CarHardwareVehicleAdapter, MVT CarMap bridge)
 ├── benchmark/             # Macrobenchmark (Startup, FrameTiming) & BaselineProfileGenerator
 ├── build-logic/           # Shared Gradle convention plugins
 ├── core/
-│   ├── model/             # Pure @Immutable domain models, contracts, OverspeedAlert, ProfileBackupCodec
+│   ├── model/             # Pure @Immutable domain models & contracts (Layout, Vehicle, Camera, Voice, Filter, Widgets)
 │   ├── designsystem/      # Exact tokens, WCAG AA+ contrast, Inter fonts, 1.5dp icons, cached glass blur, focus rings
 │   ├── adaptive/          # ADR-005 5-mode LayoutModeResolver, foldable postures, insets, LookaheadScope transitions
+│   ├── camera/            # USB UVC Camera2 (LENS_FACING_EXTERNAL) + Media3 RTSP reverse/dashcam viewer & guidelines
 │   ├── data/              # Proto DataStore (app_settings.proto), Room DriveDatabase (v1), SAF JSON backup
-│   ├── map/               # MapLibre GL dark/day styles, Lite MVT Canvas renderer, OSRM/Valhalla/Nominatim, nav hand-off
-│   ├── media/             # NotificationListenerService + MediaSessionManager, LRU artwork cache, safe comms/OTP filter
-│   ├── projection/        # Wire protocol v1, HW MediaCodec encoder/decoder, ABR, LatencyBudget, AOA/TCP/Wi-Fi Direct
-│   └── vehicle/           # GNSS/OBD speed fusion, ELM327 (BT SPP + Wi-Fi TCP), thermal policy, TelemetryLogger, input/voice
+│   ├── map/               # MapLibre GL dark/day styles, Lite MVT Canvas renderer, MvtViewportProjector, OSRM/Valhalla/Nominatim
+│   ├── media/             # NotificationListenerService + MediaSessionManager, LRU artwork, SmartNotificationPriorityFilter
+│   ├── projection/        # Wire v1, HW MediaCodec, ABR, AOA/TCP/Wi-Fi Direct, AES-256-GCM 6-digit PIN link encryption
+│   └── vehicle/           # GNSS/OBD fusion, ELM327 (BT SPP + BLE GATT + Wi-Fi TCP), thermal policy, Offline Voice (EN+TR) + TTS
 └── feature/
-    ├── dashboard/         # Adaptive 5-mode DashboardScreen, 7 dock overlays, driving lockouts, drag-and-drop CustomizationEditor
-    └── carapp/            # DriveOsCarAppService, Navigation/Places/Settings/Permission screens, CarMapSurfaceRenderer
+    ├── dashboard/         # Adaptive 5-mode DashboardScreen, live Camera/Projection/Voice/Widgets/Apps/Settings, EN+TR i18n
+    └── carapp/            # DriveOsCarAppService, Navigation/Places/Settings/Permission screens, real MVT CarMapSurfaceRenderer
 ```
 
 ---
@@ -47,12 +48,19 @@ DriveOS/
 
 - **5 Deterministic Layout Modes (ADR-005, pure `dp`/`sp`, zero model checks)**:
   1. **Compact Landscape** (`800×480`, `1024×600`) — full-bleed map, compact info card, bottom dock.
-  2. **Standard Landscape** (`1280×720`, `1280×800`, `1920×1080`) — left info panel, top-center status pill, top-right `"Where to?"` + Home/Work ETA chips, 7-item dock (`>= 76dp` targets), bottom-right mini media player.
-  3. **Ultra-Wide** (`1920×720`, `2560×720`) — 3-zone layout with `400dp` side caps and `720dp` centered dock.
+  2. **Standard Landscape** (`1280×720`, `1280×800`, `1920×1080`) — left info panel, top-center status pill, top-right `"Where to?"` + mic trigger + Home/Work ETA chips, 7-item dock (`>= 76dp` targets), bottom-right mini media player.
+  3. **Ultra-Wide** (`1920×720`, `2560×720`) — 3-zone layout with `400dp` side caps, external widget cards, and `720dp` centered dock.
   4. **Portrait** (`1080×2400`, `1200×1920`) — 58% top map, stacked glass info + media sheet, bottom dock.
   5. **Square Fallback** (`720×720`, `50/50` split-screen) — deterministic fallback + tabletop/book foldable posture support.
 - **Exact Design Tokens**: Map `#0C0F13` / `#12161B` / `#1A1F26` / `#232933` / `#0A1420` / `#0F1814`; Glass `rgba(20,23,28,0.74)` + `24dp` cached downsampled blur (`StackBlur` / panel-scoped `RenderEffect`) + `1dp` `rgba(255,255,255,0.08)` border; Inter `104sp` Light speed / `40sp` turn / `26sp` ETA; user-customizable accent (default `#4C8DFF`, `9dp` route over `#0F2A66` casing); WCAG AA+ (`>= 4.5:1`) verified in both Night and Day themes.
-- **Driver-Distraction & Vehicle Input**: ViewModel-enforced `MOVING`/`UNKNOWN` UX lockouts, high-visibility `Modifier.driveFocusable` rings on every interactive element, steering-wheel `KeyEvent` + `AXIS_SCROLL` rotary navigation, and zero analytics/ads/accounts.
+- **Phase 2 Features Fully Implemented**:
+  - **ELM327 OBD-II**: Bluetooth Classic SPP, **Bluetooth LE GATT** (HM-10/FFF0, Nordic NUS, ISSC, FFE0 + generic fallback), and Wi-Fi TCP.
+  - **Offline Voice Assistant (EN + TR) + TTS**: On-device `SpeechRecognizer` (`EXTRA_PREFER_OFFLINE`) + bilingual English/Turkish driving command grammar (`VoiceCommandParser`) + `TextToSpeech` audio-ducked confirmations.
+  - **Smart Notification Priority Filter**: In-memory priority ranking (favorites > calls/navigation > messaging) with quiet-while-moving suppression.
+  - **Live Camera Viewer (`:core:camera`)**: USB UVC external `Camera2` + low-latency Media3 ExoPlayer RTSP streams, reverse parking guidelines, `Gear.R` auto-trigger, and `MOVING` dashcam video lockout.
+  - **Third-Party Widget Host**: Glanceable `com.driveos.plugin.WIDGET` plugin discovery (driving-safe filtered) + parked-only Android `AppWidgetHost` bridge.
+  - **Mode B Encrypted Link & Mode D Real MVT Map**: Optional AES-256-GCM + HKDF-SHA256 6-digit PIN encryption for Mode B; real OpenFreeMap MVT vector geometry bridge (`MvtViewportProjector`) for Mode D; Secondary/Instrument Cluster display `Presentation`.
+  - **Localization**: Full English (`values`) and Turkish (`values-tr`) UI localization.
 
 ---
 
@@ -65,7 +73,7 @@ DriveOS/
 # Debug APK (Modes A, C, B, Android Auto projected)
 ./gradlew :app:assembleDebug
 
-# Release APK (R8 full mode + resource shrinking, 1 single DEX)
+# Release APK (R8 full mode + resource shrinking, 1 single DEX, 45.80 MB)
 ./gradlew :app:assembleRelease
 
 # Android Automotive OS (AAOS) APK (minSdk 29)
@@ -77,7 +85,7 @@ DriveOS/
 
 ### Run Automated Tests, Visual Regression & Lint
 ```bash
-# All unit & Robolectric tests across all 12 tested modules (40 suites, 140 tests)
+# All unit & Robolectric tests across all 13 tested modules (49 suites, 194 tests)
 ./gradlew testDebugUnitTest
 
 # Verify all 16 Roborazzi golden screenshots (5 layout modes + Day/Night/Lite/Overspeed)
@@ -86,7 +94,7 @@ DriveOS/
 # Re-record Roborazzi golden screenshots after intentional UI updates
 ./gradlew recordRoborazziDebug
 
-# Run Android Lint across all 13 modules
+# Run Android Lint across all 14 modules
 ./gradlew lint
 
 # Full CI verification gate

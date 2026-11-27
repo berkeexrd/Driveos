@@ -86,6 +86,10 @@
         <intent>
             <action android:name="android.intent.action.ASSIST" />
         </intent>
+        <!-- Third-party DriveOS glanceable widget plugins (Phase 2) -->
+        <intent>
+            <action android:name="com.driveos.plugin.WIDGET" />
+        </intent>
     </queries>
 
     <application

@@ -19,6 +19,8 @@ import com.driveos.core.projection.abr.LatencyEstimate
 import com.driveos.core.projection.abr.LatencyInputs
 import com.driveos.core.projection.codec.CodecSelector
 import com.driveos.core.projection.codec.VideoDecoder
+import com.driveos.core.projection.crypto.EncryptedProjectionLink
+import com.driveos.core.projection.crypto.PairingPinCrypto
 import com.driveos.core.projection.protocol.ByeReason
 import com.driveos.core.projection.protocol.Capabilities
 import com.driveos.core.projection.protocol.Feedback
@@ -85,6 +87,9 @@ class ProjectionReceiverImpl @Inject constructor(
     private val _latencyEstimate = MutableStateFlow<LatencyEstimate?>(null)
     val latencyEstimate: StateFlow<LatencyEstimate?> = _latencyEstimate.asStateFlow()
 
+    private val _pairingPin = MutableStateFlow<String?>(null)
+    val pairingPin: StateFlow<String?> = _pairingPin.asStateFlow()
+
     private var sessionJob: Job? = null
     private var activeServer: TcpServer? = null
     private var activeAdvertisement: AutoCloseable? = null
@@ -122,6 +127,14 @@ class ProjectionReceiverImpl @Inject constructor(
         adbHost = host
         adbPort = port
     }
+
+    /** Optional 6-digit pairing PIN enabling authenticated AES-256-GCM encryption on the next session. */
+    fun setPairingPin(pin: String?) {
+        _pairingPin.value = pin?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** Generates and activates a fresh random 6-digit pairing PIN for AES-256-GCM encryption. */
+    fun generatePairingPin(): String = PairingPinCrypto.generatePin().also { _pairingPin.value = it }
 
     fun transportAvailability(transport: ProjectionTransport): TransportAvailability = when (transport) {
         ProjectionTransport.USB_AOA -> aoaHost.availability()
@@ -204,7 +217,21 @@ class ProjectionReceiverImpl @Inject constructor(
 
     private suspend fun runSession(transport: ProjectionTransport) {
         try {
-            val link = acceptOrConnectLink(transport)
+            val rawLink = acceptOrConnectLink(transport)
+            val pin = _pairingPin.value
+            val link = if (pin != null) {
+                _statusMessage.value = "Authenticating AES-256-GCM pairing PIN…"
+                EncryptedProjectionLink(rawLink, pin = pin, isInitiator = false).also { encrypted ->
+                    try {
+                        encrypted.performHandshake()
+                    } catch (e: Throwable) {
+                        runCatching { rawLink.close() }
+                        throw e
+                    }
+                }
+            } else {
+                rawLink
+            }
             val localCaps = buildLocalCapabilities()
             val framesReceivedTotal = AtomicLong(0L)
             val framesWindow = AtomicLong(0L)

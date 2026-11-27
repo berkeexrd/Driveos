@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dock Destinations -->
+    <string name="dock_navigation">Navigasyon</string>
+    <string name="dock_media">Medya</string>
+    <string name="dock_phone">Telefon</string>
+    <string name="dock_vehicle">Araç</string>
+    <string name="dock_camera">Kamera</string>
+    <string name="dock_apps">Uygulamalar</string>
+    <string name="dock_settings">Ayarlar</string>
+    <string name="dock_close_desc">%1$s panelini kapat</string>
+
+    <!-- Main Dashboard -->
+    <string name="dashboard_where_to">Nereye?</string>
+    <string name="dashboard_search_short">Ara</string>
+    <string name="dashboard_home">Ev</string>
+    <string name="dashboard_work">İş</string>
+    <string name="dashboard_ready_to_navigate">Navigasyona hazır</string>
+    <string name="dashboard_tap_where_to_begin">Başlamak için Nereye? veya Ev / İş dokunun</string>
+    <string name="dashboard_quick_calls">Hızlı Aramalar</string>
+    <string name="dashboard_open_phone">Telefonu Aç</string>
+    <string name="dashboard_no_favorites_short">Favori yok — eklemek için Telefon\'a dokunun</string>
+    <string name="dashboard_messages">Mesajlar</string>
+    <string name="dashboard_no_unread_messages">Okunmamış mesaj yok</string>
+    <string name="dashboard_vehicle_obd">Araç OBD</string>
+    <string name="dashboard_obd_not_connected">OBD bağlı değil</string>
+    <string name="dashboard_over_speed_limit">Hız sınırı aşıldı (%1$d %2$s)</string>
+    <string name="dashboard_overspeed_alert_desc">Hız sınırı uyarısı</string>
+    <string name="dashboard_enable_media_access">Medya Erişimini Etkinleştir</string>
+    <string name="dashboard_nothing_playing">Çalan medya yok</string>
+    <string name="dashboard_dismiss">Kapat</string>
+    <string name="dashboard_primary_dock">Ana menü</string>
+    <string name="dashboard_more_destinations">Diğer hedefler</string>
+
+    <!-- Lockouts -->
+    <string name="lockout_moving">Sürüş sırasında kilitli</string>
+    <string name="lockout_keyboard_search">Klavye araması sürüş sırasında kilitli. Aşağıdan Ev, İş, Favoriler veya Son Noktaları seçin.</string>
+    <string name="lockout_messages_hidden">Mesaj içerikleri ve yanıtlar sürüş sırasında gizlenir.</string>
+    <string name="lockout_apps_limited">Sürüş güvenliği için uygulama listesi hareket halindeyken sınırlandırılır.</string>
+    <string name="lockout_settings_park">Ayarlar ve düzenleme sürüş sırasında kilitli. Düzenlemek için aracı park edin.</string>
+    <string name="lockout_rtsp_park">RTSP kamera akışı ekleme veya kaldırma sürüş sırasında kilitli.</string>
+    <string name="lockout_appwidgets_park">Üçüncü taraf Android widget\'ları sürüş sırasında gizlenir.</string>
+
+    <!-- Camera Overlay -->
+    <string name="camera_refresh">Kameraları Yenile</string>
+    <string name="camera_add_rtsp">+ RTSP</string>
+    <string name="camera_guidelines">Kılavuz Çizgileri</string>
+    <string name="camera_guidelines_on">Kılavuz Açık</string>
+    <string name="camera_guidelines_off">Kılavuz Kapalı</string>
+    <string name="camera_reverse_badge">Geri Görüş</string>
+    <string name="camera_remove_feed">Kaldır</string>
+    <string name="camera_no_feed_title">Bağlı kamera akışı yok</string>
+    <string name="camera_no_feed_body">Harici bir USB UVC kamera bağlayın, arka araç kamerası için izin verin veya park halindeyken IP/RTSP akışı ekleyin.</string>
+    <string name="camera_rtsp_label_placeholder">Kamera adı (örn. Geri Görüş)</string>
+    <string name="camera_rtsp_url_placeholder">rtsp://192.168.1.50:554/stream</string>
+    <string name="camera_rtsp_is_reverse">Geri görüş kamerası (sürüş sırasında aktif kalır)</string>
+    <string name="camera_rtsp_save">Akışı Kaydet</string>
+    <string name="camera_rtsp_cancel">İptal</string>
+    <string name="camera_state_connecting">Kameraya bağlanılıyor…</string>
+    <string name="camera_state_streaming">Canlı · %1$dx%2$d</string>
+    <string name="camera_state_streaming_simple">Canlı</string>
+    <string name="camera_state_locked">Sürüş sırasında kilitli</string>
+    <string name="camera_state_unavailable">Kamera kullanılamıyor</string>
+
+    <!-- Projection (Mode B) -->
+    <string name="projection_section_title">Projeksiyon (Mod B)</string>
+    <string name="projection_section_hint">DriveOS ekranını USB AOA, Wi-Fi TCP veya Wi-Fi Direct ile araç ekranına yansıtın ya da bu ekranı alıcı olarak kullanın.</string>
+    <string name="projection_launch_source">Araç Ekranına Yansıt (Kaynak)</string>
+    <string name="projection_launch_receiver">Araç Ekranı Alıcısı (Hedef)</string>
+    <string name="projection_close">Projeksiyonu Kapat</string>
+
+    <!-- Voice Assistant -->
+    <string name="voice_trigger_desc">Sesli Asistan</string>
+    <string name="voice_section_title">Sesli Asistan</string>
+    <string name="voice_listening">Sürüş komutu dinleniyor…</string>
+    <string name="voice_processing">İşleniyor: \"%1$s\"</string>
+    <string name="voice_stop">Durdur</string>
+    <string name="voice_test_hint">Park halinde hızlı sesli komutlar:</string>
+    <string name="voice_cmd_navigate_home">Eve git</string>
+    <string name="voice_cmd_play">Çal</string>
+    <string name="voice_cmd_read_last_message">Son mesajı oku</string>
+
+    <!-- Smart Notification Priority Filter -->
+    <string name="notif_filter_section">Akıllı Bildirim Filtresi</string>
+    <string name="notif_filter_quiet_moving">Sürüşte sessiz</string>
+    <string name="notif_filter_quiet_moving_desc">Araç hareket halindeyken düşük öncelikli bildirimleri gizler.</string>
+    <string name="notif_filter_favorites">Favorilere her zaman izin ver</string>
+    <string name="notif_filter_favorites_desc">Favori kişilerden gelen mesajlara öncelik verir.</string>
+    <string name="notif_filter_allow_calls">Aramalara izin ver</string>
+    <string name="notif_filter_allow_calls_desc">Sürüş sırasında gelen arama bildirimlerini görünür tutar.</string>
+    <string name="notif_priority_critical">KRİTİK</string>
+    <string name="notif_priority_high">YÜKSEK</string>
+    <string name="notif_priority_normal">NORMAL</string>
+    <string name="notif_priority_low">DÜŞÜK</string>
+    <string name="notif_priority_muted">SESSİZ</string>
+    <string name="notif_suppressed_prefix">Filtrelendi:</string>
+
+    <!-- External Widgets & Parked AppWidgets -->
+    <string name="widgets_section_title">Widget\'lar ve Eklentiler</string>
+    <string name="widgets_refresh_plugins">Eklentileri Yenile</string>
+    <string name="widgets_no_plugins">Yüklü üçüncü taraf DriveOS widget eklentisi yok.</string>
+    <string name="widgets_badge_driving_safe">Sürüşe Uygun</string>
+    <string name="widgets_badge_parked_only">Yalnızca Park</string>
+    <string name="widgets_parked_appwidgets_title">Park Halinde AppWidget\'lar</string>
+    <string name="widgets_no_appwidgets">Kayıtlı Android AppWidget yok.</string>
+    <string name="widgets_remove_widget">Kaldır</string>
+
+    <!-- Vehicle / OBD & Settings headers -->
+    <string name="vehicle_live_telemetry">Canlı Araç Telemetrisi</string>
+    <string name="vehicle_obd_header">OBD-II Adaptörü (ELM327)</string>
+    <string name="vehicle_obd_scan">Tara</string>
+    <string name="settings_customize_layout">Gösterge Düzenini Özelleştir (%1$s)</string>
+    <string name="settings_theme_engine">Canlı Önizlemeli Tema Motoru</string>
+    <string name="settings_units_nav">Birimler, Hız Uyarıları ve Navigasyon</string>
+    <string name="settings_profiles">Sürücü ve Araç Profilleri</string>
+</resources>

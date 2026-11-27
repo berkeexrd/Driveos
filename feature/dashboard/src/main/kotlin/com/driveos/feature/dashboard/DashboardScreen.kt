@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -32,9 +34,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +49,7 @@ import com.driveos.core.adaptive.AdaptiveTransitionContainer
 import com.driveos.core.adaptive.LayoutComposition
 import com.driveos.core.adaptive.adaptiveAnimateBounds
 import com.driveos.core.adaptive.contentPadding
+import com.driveos.core.designsystem.component.AccentDot
 import com.driveos.core.designsystem.component.Dock
 import com.driveos.core.designsystem.component.DriveButton
 import com.driveos.core.designsystem.component.DriveButtonStyle
@@ -76,10 +81,13 @@ import com.driveos.core.map.DriveMapState
 import com.driveos.core.model.DashboardWidget
 import com.driveos.core.model.DestinationKind
 import com.driveos.core.model.DockDestination
+import com.driveos.core.model.ExternalWidgetCard
 import com.driveos.core.model.ImportMode
 import com.driveos.core.model.MediaCommand
 import com.driveos.core.model.NavigationState
+import com.driveos.core.model.NotificationPriority
 import com.driveos.core.model.ObdConnectionState
+import com.driveos.core.model.VoiceAssistantState
 import com.driveos.core.model.WidgetArrangement
 
 /**
@@ -263,6 +271,18 @@ fun DashboardScreen(
                             )
                         }
 
+                        // Floating glass Voice Assistant Pill (Listening / Processing / Executed).
+                        if (uiState.voiceState !is VoiceAssistantState.Idle) {
+                            VoiceAssistantPill(
+                                uiState = uiState,
+                                onEvent = onEvent,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = DriveTheme.dimens.dockTarget + 20.dp)
+                                    .widthIn(max = 560.dp),
+                            )
+                        }
+
                         // Transient banner (lockout warnings, backup results, handoff status).
                         val banner = uiState.overlay.bannerMessage
                         if (banner != null) {
@@ -355,15 +375,23 @@ private fun StandardLandscapeLayout(
             )
         }
 
-        // Top-center status pill
+        // Top-center status pill (anchored right of info panel on 1280dp displays so top-right search+mic+chips never overlap)
         if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
             key("status_pill") {
+                val statusMod = if (layoutInfo.widthDp < 1440f) {
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = d.infoPanelWidth + d.gutter)
+                        .adaptiveAnimateBounds(lookaheadScope)
+                } else {
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .adaptiveAnimateBounds(lookaheadScope)
+                }
                 StatusPill(
                     clock = uiState.clockText,
                     temperature = uiState.outsideTempText,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .adaptiveAnimateBounds(lookaheadScope),
+                    modifier = statusMod,
                 )
             }
         }
@@ -560,6 +588,16 @@ private fun UltraWideDashboardLayout(
                     else -> Unit
                 }
             }
+            uiState.drivingSafeExternalWidgets.forEach { card ->
+                key("external_widget_${card.pluginId}") {
+                    ExternalWidgetGlassCard(
+                        card = card,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .adaptiveAnimateBounds(lookaheadScope),
+                    )
+                }
+            }
         }
     }
 }
@@ -675,11 +713,25 @@ private fun PortraitDashboardLayout(
                         key("search_bar") {
                             SearchTrigger(
                                 onClick = { onEvent(DashboardEvent.OpenSearch) },
+                                label = if (layoutInfo.widthDp < 480f) {
+                                    stringResource(R.string.dashboard_search_short)
+                                } else {
+                                    stringResource(R.string.dashboard_where_to)
+                                },
                                 modifier = Modifier
                                     .weight(1f)
                                     .adaptiveAnimateBounds(lookaheadScope),
                             )
                         }
+                        Spacer(Modifier.width(8.dp))
+                        DriveIconButton(
+                            glyph = DriveGlyph.MIC,
+                            contentDescription = stringResource(R.string.voice_trigger_desc),
+                            onClick = { onEvent(DashboardEvent.TriggerVoice) },
+                            filled = uiState.voiceState is VoiceAssistantState.Listening,
+                            size = DriveTheme.dimens.minTouchTarget,
+                            modifier = Modifier.glassSurface(CircleShape),
+                        )
                     }
                     if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
                         Spacer(Modifier.width(10.dp))
@@ -895,13 +947,13 @@ internal fun DashboardInfoPanel(
             } else if (!compact) {
                 HairlineDivider()
                 Text(
-                    text = "Ready to navigate",
+                    text = stringResource(R.string.dashboard_ready_to_navigate),
                     style = DriveTheme.typography.labelLarge,
                     color = c.textSecondary,
                     maxLines = 1,
                 )
                 Text(
-                    text = "Tap Where to? or Home / Work to begin",
+                    text = stringResource(R.string.dashboard_tap_where_to_begin),
                     style = DriveTheme.typography.labelSmall,
                     color = c.textMuted,
                     maxLines = 1,
@@ -934,7 +986,19 @@ private fun SearchAndQuickChipsBar(
         if (showSearch) {
             SearchTrigger(
                 onClick = { onEvent(DashboardEvent.OpenSearch) },
-                label = if (compact) "Search" else "Where to?",
+                label = if (compact) {
+                    stringResource(R.string.dashboard_search_short)
+                } else {
+                    stringResource(R.string.dashboard_where_to)
+                },
+            )
+            DriveIconButton(
+                glyph = DriveGlyph.MIC,
+                contentDescription = stringResource(R.string.voice_trigger_desc),
+                onClick = { onEvent(DashboardEvent.TriggerVoice) },
+                filled = uiState.voiceState is VoiceAssistantState.Listening,
+                size = DriveTheme.dimens.minTouchTarget,
+                modifier = Modifier.glassSurface(CircleShape),
             )
         }
         if (showChips) {
@@ -965,7 +1029,7 @@ private fun QuickChipsRow(
     ) {
         QuickChip(
             glyph = DriveGlyph.HOME,
-            label = "Home",
+            label = stringResource(R.string.dashboard_home),
             eta = homeEta,
             onClick = {
                 val dest = uiState.homeDestination
@@ -978,7 +1042,7 @@ private fun QuickChipsRow(
         )
         QuickChip(
             glyph = DriveGlyph.WORK,
-            label = "Work",
+            label = stringResource(R.string.dashboard_work),
             eta = workEta,
             onClick = {
                 val dest = uiState.workDestination
@@ -1001,9 +1065,9 @@ private fun DashboardMiniPlayer(
 ) {
     val track = uiState.media.track
     val title = track?.title ?: if (uiState.mediaAccess == com.driveos.core.model.MediaAccessState.NOT_GRANTED) {
-        "Enable Media Access"
+        stringResource(R.string.dashboard_enable_media_access)
     } else {
-        "Nothing Playing"
+        stringResource(R.string.dashboard_nothing_playing)
     }
     val artist = track?.artist ?: uiState.media.source?.label
 
@@ -1038,17 +1102,21 @@ private fun QuickCallsWidgetCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Quick Calls", style = DriveTheme.typography.heading, color = c.textSecondary)
+                Text(stringResource(R.string.dashboard_quick_calls), style = DriveTheme.typography.heading, color = c.textSecondary)
                 DriveIconButton(
                     glyph = DriveGlyph.PHONE,
-                    contentDescription = "Open Phone",
+                    contentDescription = stringResource(R.string.dashboard_open_phone),
                     onClick = { onEvent(DashboardEvent.SelectDock(DockDestination.PHONE)) },
                     size = 48.dp,
                 )
             }
             val contacts = uiState.favoriteContacts.take(3)
             if (contacts.isEmpty()) {
-                Text("No favorites yet — tap Phone to add", style = DriveTheme.typography.labelSmall, color = c.textMuted)
+                Text(
+                    stringResource(R.string.dashboard_no_favorites_short),
+                    style = DriveTheme.typography.labelSmall,
+                    color = c.textMuted,
+                )
             } else {
                 contacts.forEach { contact ->
                     DriveButton(
@@ -1074,12 +1142,11 @@ private fun MessagesWidgetCard(
     val maxPreview = uiState.uxRestrictions.maxMessagePreviewChars
     GlassPanel(modifier = modifier) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Messages", style = DriveTheme.typography.heading, color = c.textSecondary)
-            val msgs = uiState.messages.take(2)
-            if (msgs.isEmpty()) {
-                Text("No unread messages", style = DriveTheme.typography.labelSmall, color = c.textMuted)
-            } else {
-                msgs.forEach { msg ->
+            Text(stringResource(R.string.dashboard_messages), style = DriveTheme.typography.heading, color = c.textSecondary)
+            val visiblePrioritized = uiState.prioritizedMessages.filterNot { it.suppressed }
+            if (visiblePrioritized.isNotEmpty()) {
+                visiblePrioritized.take(2).forEach { entry ->
+                    val msg = entry.notification
                     val safePreview = if (!uiState.uxRestrictions.keyboardAllowed) {
                         msg.preview.take(minOf(maxPreview, 40))
                     } else {
@@ -1099,8 +1166,62 @@ private fun MessagesWidgetCard(
                     ) {
                         DriveIcon(DriveGlyph.MESSAGE, contentDescription = null, tint = c.accent, size = 20.dp)
                         Column(Modifier.weight(1f)) {
-                            Text(msg.sender, style = DriveTheme.typography.labelLarge, color = c.textPrimary, maxLines = 1)
-                            Text(safePreview, style = DriveTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    msg.sender,
+                                    style = DriveTheme.typography.labelLarge,
+                                    color = c.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                PriorityBadgePill(priority = entry.priority)
+                            }
+                            Text(
+                                safePreview,
+                                style = DriveTheme.typography.labelSmall,
+                                color = c.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            } else {
+                val msgs = uiState.messages.take(2)
+                if (msgs.isEmpty()) {
+                    Text(
+                        stringResource(R.string.dashboard_no_unread_messages),
+                        style = DriveTheme.typography.labelSmall,
+                        color = c.textMuted,
+                    )
+                } else {
+                    msgs.forEach { msg ->
+                        val safePreview = if (!uiState.uxRestrictions.keyboardAllowed) {
+                            msg.preview.take(minOf(maxPreview, 40))
+                        } else {
+                            msg.preview.take(maxPreview)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(c.activePill)
+                                .driveFocusable(RoundedCornerShape(14.dp), onClick = {
+                                    onEvent(DashboardEvent.SelectDock(DockDestination.PHONE))
+                                })
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            DriveIcon(DriveGlyph.MESSAGE, contentDescription = null, tint = c.accent, size = 20.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(msg.sender, style = DriveTheme.typography.labelLarge, color = c.textPrimary, maxLines = 1)
+                                Text(safePreview, style = DriveTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
@@ -1124,7 +1245,7 @@ private fun VehicleGaugesMiniCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("Vehicle OBD", style = DriveTheme.typography.heading, color = c.textSecondary)
+            Text(stringResource(R.string.dashboard_vehicle_obd), style = DriveTheme.typography.heading, color = c.textSecondary)
             val reading = uiState.latestObdReading
             if (uiState.obdConnection is ObdConnectionState.Connected && reading != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -1136,9 +1257,159 @@ private fun VehicleGaugesMiniCard(
                     )
                 }
             } else {
-                Text("OBD not connected", style = DriveTheme.typography.labelSmall, color = c.textMuted)
+                Text(stringResource(R.string.dashboard_obd_not_connected), style = DriveTheme.typography.labelSmall, color = c.textMuted)
             }
         }
+    }
+}
+
+@Composable
+internal fun ExternalWidgetGlassCard(
+    card: ExternalWidgetCard,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    val dotColor = card.accentArgb?.let { Color(it.toInt()) } ?: c.accent
+    GlassPanel(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AccentDot(color = dotColor, size = 8.dp)
+                Text(
+                    text = card.title,
+                    style = DriveTheme.typography.heading,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = card.primaryValue,
+                style = DriveTheme.typography.eta,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (card.subtitle.isNotBlank()) {
+                Text(
+                    text = card.subtitle,
+                    style = DriveTheme.typography.labelSmall,
+                    color = c.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun VoiceAssistantPill(
+    uiState: DashboardUiState,
+    onEvent: (DashboardEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    val voiceState = uiState.voiceState
+    val isParked = uiState.uxRestrictions.settingsEditingAllowed
+
+    val statusText = when (voiceState) {
+        VoiceAssistantState.Idle -> return
+        VoiceAssistantState.Listening -> stringResource(R.string.voice_listening)
+        is VoiceAssistantState.Processing -> stringResource(R.string.voice_processing, voiceState.transcript)
+        is VoiceAssistantState.Executed -> voiceState.outcome.spokenResponse
+        is VoiceAssistantState.Unavailable -> voiceState.reason
+    }
+    val tint = when (voiceState) {
+        VoiceAssistantState.Listening -> c.accent
+        is VoiceAssistantState.Processing -> c.accent
+        is VoiceAssistantState.Executed -> if (voiceState.outcome.succeeded) c.success else c.warning
+        is VoiceAssistantState.Unavailable -> c.warning
+        VoiceAssistantState.Idle -> c.textMuted
+    }
+
+    GlassPanel(modifier = modifier.semantics { testTag = "voice_assistant_pill" }) {
+        Column(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AccentDot(color = tint, size = 10.dp)
+                DriveIcon(DriveGlyph.MIC, contentDescription = null, tint = tint, size = 22.dp)
+                Text(
+                    text = statusText,
+                    style = DriveTheme.typography.labelLarge,
+                    color = c.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                DriveButton(
+                    text = stringResource(R.string.voice_stop),
+                    glyph = DriveGlyph.CLOSE,
+                    style = DriveButtonStyle.SECONDARY,
+                    onClick = { onEvent(DashboardEvent.StopVoiceListening) },
+                )
+            }
+
+            if (isParked && voiceState is VoiceAssistantState.Listening) {
+                val cmdHome = stringResource(R.string.voice_cmd_navigate_home)
+                val cmdPlay = stringResource(R.string.voice_cmd_play)
+                val cmdRead = stringResource(R.string.voice_cmd_read_last_message)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    listOf(cmdHome, cmdPlay, cmdRead).forEach { cmd ->
+                        DriveButton(
+                            text = cmd,
+                            style = DriveButtonStyle.GHOST,
+                            onClick = { onEvent(DashboardEvent.SubmitVoiceTranscript(cmd)) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PriorityBadgePill(
+    priority: NotificationPriority,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    val (labelRes, color) = when (priority) {
+        NotificationPriority.CRITICAL -> R.string.notif_priority_critical to c.overspeed
+        NotificationPriority.HIGH -> R.string.notif_priority_high to c.accent
+        NotificationPriority.NORMAL -> R.string.notif_priority_normal to c.textSecondary
+        NotificationPriority.LOW -> R.string.notif_priority_low to c.textMuted
+        NotificationPriority.MUTED -> R.string.notif_priority_muted to c.textMuted
+    }
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.18f))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(
+            text = stringResource(labelRes),
+            style = DriveTheme.typography.labelSmall,
+            color = color,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1157,9 +1428,14 @@ private fun OverspeedAlertBanner(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        DriveIcon(DriveGlyph.WARNING, contentDescription = "Overspeed alert", tint = c.onAccent, size = 22.dp)
+        DriveIcon(
+            DriveGlyph.WARNING,
+            contentDescription = stringResource(R.string.dashboard_overspeed_alert_desc),
+            tint = c.onAccent,
+            size = 22.dp,
+        )
         Text(
-            text = "Over speed limit ($limit ${uiState.speedUnitLabel})",
+            text = stringResource(R.string.dashboard_over_speed_limit, limit, uiState.speedUnitLabel),
             style = DriveTheme.typography.labelLarge,
             color = c.onAccent,
             maxLines = 1,
@@ -1184,7 +1460,7 @@ private fun StatusToastBanner(
     ) {
         DriveIcon(DriveGlyph.INFO, contentDescription = null, tint = c.accent, size = 20.dp)
         Text(message, style = DriveTheme.typography.label, color = c.textPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        DriveIcon(DriveGlyph.CLOSE, contentDescription = "Dismiss", tint = c.textMuted, size = 18.dp)
+        DriveIcon(DriveGlyph.CLOSE, contentDescription = stringResource(R.string.dashboard_dismiss), tint = c.textMuted, size = 18.dp)
     }
 }
 
@@ -1236,7 +1512,11 @@ private fun AdaptiveDock(
             )
             DriveIconButton(
                 glyph = if (showOverflow) DriveGlyph.CHEVRON_LEFT else DriveGlyph.APPS,
-                contentDescription = if (showOverflow) "Primary dock" else "More destinations",
+                contentDescription = if (showOverflow) {
+                    stringResource(R.string.dashboard_primary_dock)
+                } else {
+                    stringResource(R.string.dashboard_more_destinations)
+                },
                 onClick = { showOverflow = !showOverflow },
                 size = DriveTheme.dimens.dockTarget,
                 filled = true,

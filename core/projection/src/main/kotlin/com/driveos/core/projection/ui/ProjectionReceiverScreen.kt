@@ -75,6 +75,7 @@ fun ProjectionReceiverScreen(
     val stats by receiver.stats.collectAsState()
     val statusMessage by receiver.statusMessage.collectAsState()
     val latencyEstimate by receiver.latencyEstimate.collectAsState()
+    val pairingPin by receiver.pairingPin.collectAsState()
 
     var selectedTransport by remember { mutableStateOf(ProjectionTransport.TCP_WIFI) }
     var showStatsOverlay by remember { mutableStateOf(true) }
@@ -304,6 +305,41 @@ fun ProjectionReceiverScreen(
                                 )
                             }
                             if (picked) AccentDot()
+                        }
+                    }
+
+                    SectionHeader("Link Encryption (Optional)")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            DriveText(
+                                text = if (pairingPin != null) {
+                                    "AES-256-GCM PIN: ${pairingPin!!.chunked(3).joinToString(" ")}"
+                                } else {
+                                    "Unencrypted LAN (tap Generate PIN to encrypt)"
+                                },
+                                style = typography.labelLarge,
+                                color = if (pairingPin != null) colors.success else colors.textSecondary,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DriveButton(
+                                text = if (pairingPin == null) "Generate PIN" else "New PIN",
+                                style = DriveButtonStyle.SECONDARY,
+                                enabled = !isConnecting,
+                                onClick = { receiver.generatePairingPin() },
+                            )
+                            if (pairingPin != null) {
+                                DriveButton(
+                                    text = "Clear",
+                                    style = DriveButtonStyle.SECONDARY,
+                                    enabled = !isConnecting,
+                                    onClick = { receiver.setPairingPin(null) },
+                                )
+                            }
                         }
                     }
 

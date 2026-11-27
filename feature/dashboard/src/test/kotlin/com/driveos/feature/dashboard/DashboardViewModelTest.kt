@@ -1,18 +1,26 @@
 package com.driveos.feature.dashboard
 
+import com.driveos.core.model.CameraFeedConfig
+import com.driveos.core.model.CameraFeedState
+import com.driveos.core.model.CameraFeedType
 import com.driveos.core.model.DashboardWidget
 import com.driveos.core.model.Destination
 import com.driveos.core.model.DestinationKind
 import com.driveos.core.model.DockDestination
 import com.driveos.core.model.DrivingState
+import com.driveos.core.model.ExternalWidgetCard
+import com.driveos.core.model.FavoriteContact
 import com.driveos.core.model.Gear
 import com.driveos.core.model.GeoPoint
 import com.driveos.core.model.GeocodeResult
+import com.driveos.core.model.HostedAppWidget
 import com.driveos.core.model.IconPack
 import com.driveos.core.model.LayoutMode
 import com.driveos.core.model.MediaCommand
+import com.driveos.core.model.MessageNotification
 import com.driveos.core.model.NavApp
 import com.driveos.core.model.NavigationState
+import com.driveos.core.model.NotificationPriority
 import com.driveos.core.model.OverspeedAlert
 import com.driveos.core.model.OverspeedLevel
 import com.driveos.core.model.SpeedLimit
@@ -22,15 +30,15 @@ import com.driveos.core.model.SpeedUnit
 import com.driveos.core.model.TemperatureUnit
 import com.driveos.core.model.VehicleInputAction
 import com.driveos.core.model.VehicleState
+import com.driveos.core.model.VoiceAssistantState
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -50,6 +58,9 @@ class DashboardViewModelTest {
     private lateinit var navHandoff: FakeNavigationHandoff
     private lateinit var mediaRepo: FakeMediaRepository
     private lateinit var commsRepo: FakeCommsRepository
+    private lateinit var notificationFilter: FakeNotificationPriorityFilter
+    private lateinit var cameraRepo: FakeCameraRepository
+    private lateinit var externalWidgetRepo: FakeExternalWidgetRepository
     private lateinit var settingsAndProfiles: FakeProfileAndSettingsRepository
     private lateinit var destRepo: FakeDestinationRepository
     private lateinit var perfMonitor: FakePerformanceMonitor
@@ -71,6 +82,9 @@ class DashboardViewModelTest {
         navHandoff = FakeNavigationHandoff()
         mediaRepo = FakeMediaRepository()
         commsRepo = FakeCommsRepository()
+        notificationFilter = FakeNotificationPriorityFilter()
+        cameraRepo = FakeCameraRepository()
+        externalWidgetRepo = FakeExternalWidgetRepository()
         settingsAndProfiles = FakeProfileAndSettingsRepository()
         destRepo = FakeDestinationRepository()
         perfMonitor = FakePerformanceMonitor()
@@ -90,6 +104,9 @@ class DashboardViewModelTest {
             mediaRepository = mediaRepo,
             mediaArtworkProvider = FakeMediaArtworkProvider(),
             commsRepository = commsRepo,
+            notificationPriorityFilter = notificationFilter,
+            cameraRepository = cameraRepo,
+            externalWidgetRepository = externalWidgetRepo,
             settingsRepository = settingsAndProfiles,
             profileRepository = settingsAndProfiles,
             destinationRepository = destRepo,
@@ -257,6 +274,164 @@ class DashboardViewModelTest {
         vm.onEvent(DashboardEvent.ResetArrangement(mode))
         runCurrent()
         assertThat(vm.uiState.value.arrangementFor(mode)).isEqualTo(before)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun cameraFeeds_selectRtspGuidelinesAndReverseAutoOpenDismiss() = runTest(testDispatcher) {
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+        val usbFeed = CameraFeedConfig(
+            id = "usb_0",
+            label = "USB Rear",
+            type = CameraFeedType.USB_UVC_EXTERNAL,
+            cameraId = "0",
+            isReverseCamera = true,
+            showGuidelines = true,
+        )
+        cameraRepo.availableFeeds.value = listOf(usbFeed)
+        runCurrent()
+
+        vm.onEvent(DashboardEvent.SelectCameraFeed("usb_0"))
+        vm.onEvent(DashboardEvent.ReportCameraStreamState(CameraFeedState.Streaming(1280, 720, 30f)))
+        runCurrent()
+        assertThat(vm.uiState.value.activeCameraFeed?.id).isEqualTo("usb_0")
+        assertThat(vm.uiState.value.cameraFeedState).isEqualTo(CameraFeedState.Streaming(1280, 720, 30f))
+
+        vm.onEvent(DashboardEvent.ToggleCameraGuidelines)
+        runCurrent()
+        assertThat(vm.uiState.value.activeCameraFeed?.showGuidelines).isFalse()
+
+        // RTSP add blocked while MOVING
+        drivingStateRepo.setState(DrivingState.MOVING)
+        runCurrent()
+        vm.onEvent(DashboardEvent.AddRtspCamera("Dashcam", "rtsp://192.168.1.50/live", false))
+        runCurrent()
+        assertThat(vm.uiState.value.cameraFeeds).hasSize(1)
+
+        // RTSP add allowed while PARKED
+        drivingStateRepo.setState(DrivingState.PARKED)
+        runCurrent()
+        vm.onEvent(DashboardEvent.AddRtspCamera("Dashcam", "rtsp://192.168.1.50/live", false))
+        runCurrent()
+        assertThat(vm.uiState.value.cameraFeeds).hasSize(2)
+        assertThat(vm.uiState.value.activeCameraFeed?.label).isEqualTo("Dashcam")
+
+        // Reverse auto-trigger opens Camera overlay and restores previous overlay when gear leaves R
+        vm.onEvent(DashboardEvent.SelectDock(DockDestination.MEDIA))
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.activeDockOverlay).isEqualTo(DockDestination.MEDIA)
+
+        cameraRepo.reverseAutoTriggered.value = true
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.activeDockOverlay).isEqualTo(DockDestination.CAMERA)
+
+        cameraRepo.reverseAutoTriggered.value = false
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.activeDockOverlay).isEqualTo(DockDestination.MEDIA)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun voiceAssistant_triggerSubmitTranscriptAndStopTransitionsState() = runTest(testDispatcher) {
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+        runCurrent()
+
+        vm.onEvent(DashboardEvent.TriggerVoice)
+        runCurrent()
+        assertThat(vm.uiState.value.voiceState).isEqualTo(VoiceAssistantState.Listening)
+
+        vm.onEvent(DashboardEvent.SubmitVoiceTranscript("Navigate Home"))
+        runCurrent()
+        assertThat(voiceAssistant.submittedTranscripts).containsExactly("Navigate Home")
+        assertThat(vm.uiState.value.voiceState).isInstanceOf(VoiceAssistantState.Executed::class.java)
+
+        vm.onEvent(DashboardEvent.StopVoiceListening)
+        runCurrent()
+        assertThat(vm.uiState.value.voiceState).isEqualTo(VoiceAssistantState.Idle)
+        assertThat(voiceAssistant.stopCount).isEqualTo(1)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun notificationFilter_updatesPolicyWhenParkedAndRanksMessages() = runTest(testDispatcher) {
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+        commsRepo.favorites.value = listOf(FavoriteContact("f1", "Alex", "+905551112233"))
+        commsRepo.messages.value = listOf(
+            MessageNotification("m1", "com.chat", "Chat", "Random", "Hey", 10L, false),
+            MessageNotification("m2", "com.chat", "Chat", "Alex", "On my way", 20L, true),
+        )
+        drivingStateRepo.setState(DrivingState.MOVING)
+        runCurrent()
+
+        // Favorite ranked HIGH and unsuppressed; non-favorite suppressed while moving
+        val ranked = vm.uiState.value.prioritizedMessages
+        assertThat(ranked).hasSize(2)
+        assertThat(ranked[0].notification.sender).isEqualTo("Alex")
+        assertThat(ranked[0].priority).isEqualTo(NotificationPriority.HIGH)
+        assertThat(ranked[0].suppressed).isFalse()
+        assertThat(ranked[1].notification.sender).isEqualTo("Random")
+        assertThat(ranked[1].suppressed).isTrue()
+
+        // Policy edit locked while MOVING
+        vm.onEvent(DashboardEvent.UpdateNotificationFilterPolicy { it.copy(quietWhileMoving = false) })
+        runCurrent()
+        assertThat(vm.uiState.value.notificationFilterPolicy.quietWhileMoving).isTrue()
+
+        // Policy edit unlocked while PARKED
+        drivingStateRepo.setState(DrivingState.PARKED)
+        runCurrent()
+        vm.onEvent(DashboardEvent.UpdateNotificationFilterPolicy { it.copy(quietWhileMoving = false) })
+        runCurrent()
+        assertThat(vm.uiState.value.notificationFilterPolicy.quietWhileMoving).isFalse()
+
+        collector.cancel()
+    }
+
+    @Test
+    fun externalWidgets_filterDrivingSafeAndHideAppWidgetsWhileMoving() = runTest(testDispatcher) {
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+        val safeCard = ExternalWidgetCard("pkg/safe", "pkg", "safe", "EV Range", "310 km", drivingSafe = true)
+        val parkedCard = ExternalWidgetCard("pkg/parked", "pkg", "parked", "News Feed", "5 items", drivingSafe = false)
+        externalWidgetRepo.pluginCards.value = listOf(safeCard, parkedCard)
+        vm.onEvent(DashboardEvent.RegisterAppWidget(HostedAppWidget(7, "Calendar", "com.cal")))
+        runCurrent()
+
+        assertThat(vm.uiState.value.visibleExternalWidgets).containsExactly(safeCard, parkedCard)
+        assertThat(vm.uiState.value.drivingSafeExternalWidgets).containsExactly(safeCard)
+        assertThat(vm.uiState.value.visibleHostedAppWidgets).hasSize(1)
+
+        // While MOVING: only drivingSafe plugins visible, and AppWidgets strictly hidden
+        drivingStateRepo.setState(DrivingState.MOVING)
+        runCurrent()
+        assertThat(vm.uiState.value.visibleExternalWidgets).containsExactly(safeCard)
+        assertThat(vm.uiState.value.visibleHostedAppWidgets).isEmpty()
+
+        collector.cancel()
+    }
+
+    @Test
+    fun projectionOverlay_opensAndDismissesViaBackInput() = runTest(testDispatcher) {
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+        vm.onEvent(DashboardEvent.OpenProjection(ProjectionOverlayMode.SOURCE))
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.activeProjectionMode).isEqualTo(ProjectionOverlayMode.SOURCE)
+
+        inputDispatcher.dispatch(VehicleInputAction.Back)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.activeProjectionMode).isNull()
 
         collector.cancel()
     }

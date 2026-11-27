@@ -8,6 +8,9 @@ import android.graphics.drawable.Drawable
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,39 +19,61 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.driveos.core.adaptive.AdaptiveLayoutHost
+import com.driveos.core.designsystem.component.DriveButton
+import com.driveos.core.designsystem.component.DriveButtonStyle
+import com.driveos.core.designsystem.icon.DriveGlyph
+import com.driveos.core.designsystem.theme.DriveTheme
 import com.driveos.core.model.ImportMode
 import com.driveos.core.model.VehicleInputAction
+import com.driveos.core.projection.ui.ProjectionReceiverScreen
+import com.driveos.core.projection.ui.ProjectionSourceScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Entry point of the adaptive dashboard (all 5 layout modes, 7 dock destinations, customization engine,
- * rotary/D-pad focus routing, SAF backup export/import, and launcher app grid).
+ * live camera viewer, Mode B projection source/sink, voice assistant, smart notification filter,
+ * third-party widgets, rotary/D-pad focus routing, SAF backup export/import, and launcher app grid).
  *
- * Public signature preserved for `:app` (`MainActivity`).
+ * Public signature preserved for `:app` (`MainActivity` & `AppProjectionModule`).
  */
 @Composable
 fun DashboardRoute(modifier: Modifier = Modifier) {
     val viewModel: DashboardViewModel = hiltViewModel()
+    val projectionHostViewModel: ProjectionHostViewModel = hiltViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val coroutineScope = rememberCoroutineScope()
+    val requestMediaProjectionConsent = LocalMediaProjectionRequester.current
+    val projectionAutoOpenSignal = LocalProjectionAutoOpenSignal.current
 
-    // Refresh permissions / notification listener access whenever returning from Android Settings.
+    // Auto-open Mode B Projection Source when USB AOA accessory attach intent arrives.
+    LaunchedEffect(projectionAutoOpenSignal, viewModel) {
+        projectionAutoOpenSignal.collect { count ->
+            if (count > 0) {
+                viewModel.onEvent(DashboardEvent.OpenProjection(ProjectionOverlayMode.SOURCE))
+            }
+        }
+    }
+
+    // Refresh permissions / notification listener / cameras / plugins whenever returning from Android Settings.
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -125,39 +150,75 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
         installedApps = withContext(Dispatchers.IO) { queryLauncherApps(context) }
     }
 
-    AdaptiveLayoutHost(modifier = modifier) { layoutInfo ->
-        DashboardScreen(
-            uiState = uiState,
-            layoutInfo = layoutInfo,
-            onEvent = viewModel::onEvent,
-            installedApps = installedApps,
-            onLaunchApp = { pkg ->
-                runCatching {
-                    val launch = context.packageManager.getLaunchIntentForPackage(pkg)
-                    if (launch != null) {
-                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(launch)
-                    } else {
-                        viewModel.onEvent(DashboardEvent.ReportBackupMessage("Unable to launch $pkg"))
+    Box(modifier = modifier.fillMaxSize()) {
+        AdaptiveLayoutHost(modifier = Modifier.fillMaxSize()) { layoutInfo ->
+            DashboardScreen(
+                uiState = uiState,
+                layoutInfo = layoutInfo,
+                onEvent = viewModel::onEvent,
+                installedApps = installedApps,
+                onLaunchApp = { pkg ->
+                    runCatching {
+                        val launch = context.packageManager.getLaunchIntentForPackage(pkg)
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(launch)
+                        } else {
+                            viewModel.onEvent(DashboardEvent.ReportBackupMessage("Unable to launch $pkg"))
+                        }
                     }
-                }
-            },
-            onOpenNotificationAccess = {
-                runCatching {
-                    val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+                onOpenNotificationAccess = {
+                    runCatching {
+                        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        context.startActivity(intent)
                     }
-                    context.startActivity(intent)
+                },
+                onRequestExportProfiles = {
+                    exportLauncher.launch("driveos-profiles-backup.json")
+                },
+                onRequestImportProfiles = { mode ->
+                    pendingImportMode = mode
+                    importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+            )
+        }
+
+        // Full-screen Mode B Projection Overlay (Source B1/B2 or Head-Unit Receiver Sink).
+        val projectionMode = uiState.overlay.activeProjectionMode
+        if (projectionMode != null) {
+            DriveTheme(
+                themeSettings = uiState.theme,
+                isNight = uiState.isNight,
+                performancePolicy = uiState.performancePolicy,
+                liteMode = uiState.isLiteMode,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (projectionMode) {
+                        ProjectionOverlayMode.SOURCE -> ProjectionSourceScreen(
+                            controller = projectionHostViewModel.controller,
+                            onRequestMediaProjectionConsent = requestMediaProjectionConsent,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        ProjectionOverlayMode.RECEIVER -> ProjectionReceiverScreen(
+                            receiver = projectionHostViewModel.receiver,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    DriveButton(
+                        text = stringResource(R.string.projection_close),
+                        glyph = DriveGlyph.CLOSE,
+                        style = DriveButtonStyle.SECONDARY,
+                        onClick = { viewModel.onEvent(DashboardEvent.CloseProjection) },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(20.dp),
+                    )
                 }
-            },
-            onRequestExportProfiles = {
-                exportLauncher.launch("driveos-profiles-backup.json")
-            },
-            onRequestImportProfiles = { mode ->
-                pendingImportMode = mode
-                importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-            },
-        )
+            }
+        }
     }
 }
 

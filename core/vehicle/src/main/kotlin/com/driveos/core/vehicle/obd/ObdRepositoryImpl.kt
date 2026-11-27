@@ -3,6 +3,7 @@ package com.driveos.core.vehicle.obd
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.content.Context
 import android.net.ConnectivityManager
@@ -47,7 +48,7 @@ internal fun interface ObdLinkFactory {
 }
 
 /**
- * ELM327 OBD-II repository supporting Bluetooth Classic SPP and Wi-Fi TCP adapters.
+ * ELM327 OBD-II repository supporting Bluetooth Classic SPP, Bluetooth LE GATT UART, and Wi-Fi TCP adapters.
  *
  * - Runs the standard AT initialization sequence (`ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH0`, `ATSP0`), probes
  *   supported PIDs (`0100`/`0120`/`0140`) and protocol (`ATDP`), then polls speed every cycle (~250 ms) and
@@ -126,11 +127,35 @@ class ObdRepositoryImpl internal constructor(
             bonded.sortedByDescending { isLikelyObdName(it.name) }.forEach { dev ->
                 val address = dev.address ?: return@forEach
                 val name = dev.name?.takeIf { it.isNotBlank() } ?: address
-                result += ObdDevice(
-                    address = address,
-                    name = name,
-                    transport = ObdTransport.BLUETOOTH_CLASSIC,
-                )
+                val deviceType = runCatching { dev.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN)
+                when (deviceType) {
+                    BluetoothDevice.DEVICE_TYPE_LE -> {
+                        result += ObdDevice(
+                            address = address,
+                            name = formatBleLabel(name),
+                            transport = ObdTransport.BLUETOOTH_LE,
+                        )
+                    }
+                    BluetoothDevice.DEVICE_TYPE_DUAL -> {
+                        result += ObdDevice(
+                            address = address,
+                            name = name,
+                            transport = ObdTransport.BLUETOOTH_CLASSIC,
+                        )
+                        result += ObdDevice(
+                            address = address,
+                            name = formatBleLabel(name),
+                            transport = ObdTransport.BLUETOOTH_LE,
+                        )
+                    }
+                    else -> {
+                        result += ObdDevice(
+                            address = address,
+                            name = name,
+                            transport = ObdTransport.BLUETOOTH_CLASSIC,
+                        )
+                    }
+                }
             }
         }
         result
@@ -342,9 +367,19 @@ class ObdRepositoryImpl internal constructor(
                 Result.success(TcpObdLink(host, port, findWifiNetwork()))
             }
             ObdTransport.BLUETOOTH_LE -> {
-                Result.failure(
-                    ObdUnavailableException("Bluetooth LE OBD GATT transport is not supported yet; use Bluetooth Classic SPP or Wi-Fi"),
-                )
+                val appContext = context
+                    ?: return Result.failure(ObdUnavailableException("Android context unavailable for BLE GATT"))
+                val adapter = bluetoothAdapter()
+                    ?: return Result.failure(ObdUnavailableException("Bluetooth adapter is unavailable on this device"))
+                if (!hasBluetoothConnectPermission()) {
+                    return Result.failure(ObdUnavailableException("BLUETOOTH_CONNECT permission is required"))
+                }
+                if (!adapter.isEnabled) {
+                    return Result.failure(ObdUnavailableException("Bluetooth is turned off"))
+                }
+                val btDevice = runCatching { adapter.getRemoteDevice(device.address) }
+                    .getOrElse { return Result.failure(it) }
+                Result.success(BleUartObdLink(appContext, btDevice))
             }
         }
     }
@@ -374,6 +409,11 @@ class ObdRepositoryImpl internal constructor(
         if (name.isNullOrBlank()) return false
         val u = name.uppercase(java.util.Locale.ROOT)
         return listOf("OBD", "ELM", "VGATE", "VEEPEAK", "CARISTA", "OBDLINK", "KONNWEI").any { u.contains(it) }
+    }
+
+    private fun formatBleLabel(name: String): String {
+        val upper = name.uppercase(java.util.Locale.ROOT)
+        return if (upper.contains("BLE")) name else "$name (BLE)"
     }
 
     internal class ObdUnavailableException(message: String) : IllegalStateException(message)

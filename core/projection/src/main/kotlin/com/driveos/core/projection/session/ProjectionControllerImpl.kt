@@ -34,6 +34,7 @@ import com.driveos.core.projection.capture.ProjectionContentProvider
 import com.driveos.core.projection.capture.ProjectionInputCapability
 import com.driveos.core.projection.codec.CodecSelector
 import com.driveos.core.projection.codec.VideoEncoder
+import com.driveos.core.projection.crypto.EncryptedProjectionLink
 import com.driveos.core.projection.protocol.ByeReason
 import com.driveos.core.projection.protocol.Capabilities
 import com.driveos.core.projection.protocol.Feedback
@@ -129,6 +130,9 @@ class ProjectionControllerImpl @Inject constructor(
     private val _latencyEstimate = MutableStateFlow<LatencyEstimate?>(null)
     val latencyEstimate: StateFlow<LatencyEstimate?> = _latencyEstimate.asStateFlow()
 
+    private val _pairingPin = MutableStateFlow<String?>(null)
+    val pairingPin: StateFlow<String?> = _pairingPin.asStateFlow()
+
     @Volatile
     private var mediaProjectionConsent: MediaProjectionConsent? = null
 
@@ -156,6 +160,11 @@ class ProjectionControllerImpl @Inject constructor(
                 stop()
             }
         }
+    }
+
+    /** Optional 6-digit pairing PIN enabling authenticated AES-256-GCM encryption on the next session. */
+    fun setPairingPin(pin: String?) {
+        _pairingPin.value = pin?.trim()?.takeIf { it.isNotEmpty() }
     }
 
     fun setCaptureMode(mode: ProjectionCaptureMode) {
@@ -263,7 +272,20 @@ class ProjectionControllerImpl @Inject constructor(
         consent: MediaProjectionConsent?,
     ) {
         try {
-            val link = openLink(transport)
+            val rawLink = openLink(transport)
+            val pin = _pairingPin.value
+            val link = if (pin != null) {
+                EncryptedProjectionLink(rawLink, pin = pin, isInitiator = true).also { encrypted ->
+                    try {
+                        encrypted.performHandshake()
+                    } catch (e: Throwable) {
+                        runCatching { rawLink.close() }
+                        throw e
+                    }
+                }
+            } else {
+                rawLink
+            }
             activePeerName = link.peerName
 
             val localCaps = buildLocalCapabilities(requested)

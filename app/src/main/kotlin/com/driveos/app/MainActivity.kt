@@ -2,7 +2,12 @@ package com.driveos.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.usb.UsbManager
+import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
 import android.view.InputDevice
@@ -15,6 +20,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +30,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.driveos.app.cluster.ClusterDisplayManager
 import com.driveos.app.nav.NavigationForegroundService
 import com.driveos.app.onboarding.PermissionOnboardingSheet
 import com.driveos.core.media.MediaAccessIntents
@@ -35,14 +42,21 @@ import com.driveos.core.model.MediaAccessState
 import com.driveos.core.model.MediaRepository
 import com.driveos.core.model.NavigationRepository
 import com.driveos.core.model.NavigationState
+import com.driveos.core.model.OverspeedMonitor
 import com.driveos.core.model.SettingsRepository
+import com.driveos.core.model.SpeedLimitRepository
 import com.driveos.core.model.VehicleInputAction
 import com.driveos.core.model.VehicleInputDispatcher
 import com.driveos.core.model.VehicleRepository
+import com.driveos.core.projection.session.ProjectionControllerImpl
 import com.driveos.core.vehicle.input.VehicleKeyEventMapper
 import com.driveos.feature.dashboard.DashboardRoute
+import com.driveos.feature.dashboard.LocalMediaProjectionRequester
+import com.driveos.feature.dashboard.LocalProjectionAutoOpenSignal
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -52,6 +66,8 @@ import kotlinx.coroutines.launch
  * - Keeps screen awake and runs [NavigationForegroundService] strictly during active guidance.
  * - Routes steering-wheel keys (`dispatchKeyEvent`) and rotary controllers (`onGenericMotionEvent`)
  *   into [VehicleInputDispatcher].
+ * - Provides Mode B MediaProjection consent bridging and USB AOA accessory auto-open signal.
+ * - Hosts a secondary instrument cluster HUD via [ClusterDisplayManager] when a presentation display is attached.
  * - Presents a non-blocking privacy & runtime-permission rationale sheet on first launch (COMPLIANCE §4/§5).
  */
 @AndroidEntryPoint
@@ -67,6 +83,12 @@ class MainActivity : ComponentActivity() {
     lateinit var vehicleRepository: VehicleRepository
 
     @Inject
+    lateinit var speedLimitRepository: SpeedLimitRepository
+
+    @Inject
+    lateinit var overspeedMonitor: OverspeedMonitor
+
+    @Inject
     lateinit var mediaRepository: MediaRepository
 
     @Inject
@@ -77,6 +99,12 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var drivingStateRepository: DrivingStateRepository
+
+    @Inject
+    lateinit var projectionController: ProjectionControllerImpl
+
+    private var clusterDisplayManager: ClusterDisplayManager? = null
+    private val projectionAutoOpenSignal = MutableStateFlow(0)
 
     private var locationGranted by mutableStateOf(false)
     private var onboardingDismissedThisSession by mutableStateOf(false)
@@ -93,11 +121,30 @@ class MainActivity : ComponentActivity() {
         refreshPermissions()
     }
 
+    private val mediaProjectionConsentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            projectionController.provideMediaProjectionConsent(result.resultCode, data)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         refreshPermissions()
         observeNavigationLifecycle()
+        handleUsbAccessoryIntent(intent)
+
+        clusterDisplayManager = ClusterDisplayManager(
+            context = this,
+            vehicleRepository = vehicleRepository,
+            speedLimitRepository = speedLimitRepository,
+            overspeedMonitor = overspeedMonitor,
+            navigationRepository = navigationRepository,
+            settingsRepository = settingsRepository,
+        )
 
         setContent {
             val appSettings by settingsRepository.appSettings.collectAsState(initial = AppSettings())
@@ -108,21 +155,42 @@ class MainActivity : ComponentActivity() {
                 !onboardingDismissedThisSession &&
                 drivingState != DrivingState.MOVING
 
-            Box(modifier = Modifier.fillMaxSize()) {
-                DashboardRoute(modifier = Modifier.fillMaxSize())
+            CompositionLocalProvider(
+                LocalMediaProjectionRequester provides ::requestMediaProjectionConsent,
+                LocalProjectionAutoOpenSignal provides projectionAutoOpenSignal,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    DashboardRoute(modifier = Modifier.fillMaxSize())
 
-                if (showOnboarding) {
-                    PermissionOnboardingSheet(
-                        locationGranted = locationGranted,
-                        notificationAccessGranted = mediaAccess == MediaAccessState.GRANTED,
-                        onRequestLocation = ::requestLocationPermission,
-                        onRequestNotifications = ::requestNotificationPermission,
-                        onOpenNotificationListener = ::openNotificationListenerSettings,
-                        onContinue = ::completeOnboarding,
-                    )
+                    if (showOnboarding) {
+                        PermissionOnboardingSheet(
+                            locationGranted = locationGranted,
+                            notificationAccessGranted = mediaAccess == MediaAccessState.GRANTED,
+                            onRequestLocation = ::requestLocationPermission,
+                            onRequestNotifications = ::requestNotificationPermission,
+                            onOpenNotificationListener = ::openNotificationListenerSettings,
+                            onContinue = ::completeOnboarding,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleUsbAccessoryIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        clusterDisplayManager?.start()
+    }
+
+    override fun onStop() {
+        clusterDisplayManager?.stop()
+        super.onStop()
     }
 
     override fun onResume() {
@@ -163,6 +231,19 @@ class MainActivity : ComponentActivity() {
             }
         }
         return super.onGenericMotionEvent(event)
+    }
+
+    private fun handleUsbAccessoryIntent(intent: Intent?) {
+        if (intent?.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED) {
+            projectionAutoOpenSignal.update { it + 1 }
+        }
+    }
+
+    private fun requestMediaProjectionConsent() {
+        runCatching {
+            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager ?: return
+            mediaProjectionConsentLauncher.launch(mpm.createScreenCaptureIntent())
+        }
     }
 
     private fun observeNavigationLifecycle() {

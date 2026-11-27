@@ -26,9 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.driveos.app.R
 
 /**
  * First-run privacy disclosure & runtime permission rationale overlay (COMPLIANCE §4 & §5).
@@ -71,28 +73,30 @@ internal fun PermissionOnboardingSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = "Welcome to DriveOS",
+                text = stringResource(R.string.onboarding_welcome_title),
                 color = primary,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Medium,
             )
             Text(
-                text = "All driving data stays on your device. DriveOS has no accounts, analytics, or ads. " +
-                    "Map tiles, routing, geocoding, and weather requests go only to configurable open endpoints " +
-                    "(OpenFreeMap, OpenStreetMap/FOSSGIS, Open-Meteo).",
+                text = stringResource(R.string.onboarding_privacy_body),
                 color = secondary,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
             )
 
             PermissionRow(
-                title = "Location (GPS speed, map & ETA)",
+                title = stringResource(R.string.onboarding_location_title),
                 detail = if (locationGranted) {
-                    "Granted — live speed, position and routing active."
+                    stringResource(R.string.onboarding_location_granted_detail)
                 } else {
-                    "Processed locally; never collected in the background when idle."
+                    stringResource(R.string.onboarding_location_pending_detail)
                 },
-                actionLabel = if (locationGranted) "Granted" else "Allow",
+                actionLabel = if (locationGranted) {
+                    stringResource(R.string.onboarding_action_granted)
+                } else {
+                    stringResource(R.string.onboarding_action_allow)
+                },
                 enabled = !locationGranted,
                 accent = accent,
                 primary = primary,
@@ -101,13 +105,17 @@ internal fun PermissionOnboardingSheet(
             )
 
             PermissionRow(
-                title = "Media & Messages Access",
+                title = stringResource(R.string.onboarding_media_title),
                 detail = if (notificationAccessGranted) {
-                    "Enabled — universal media controls & driving-safe message previews active."
+                    stringResource(R.string.onboarding_media_granted_detail)
                 } else {
-                    "Optional special access in Android Settings. Nothing is stored or uploaded."
+                    stringResource(R.string.onboarding_media_pending_detail)
                 },
-                actionLabel = if (notificationAccessGranted) "Enabled" else "Settings",
+                actionLabel = if (notificationAccessGranted) {
+                    stringResource(R.string.onboarding_action_enabled)
+                } else {
+                    stringResource(R.string.onboarding_action_settings)
+                },
                 enabled = !notificationAccessGranted,
                 accent = accent,
                 primary = primary,
@@ -116,9 +124,9 @@ internal fun PermissionOnboardingSheet(
             )
 
             PermissionRow(
-                title = "Navigation Notifications",
-                detail = "Shows ongoing turn-by-turn status while active guidance is running.",
-                actionLabel = "Allow",
+                title = stringResource(R.string.onboarding_notif_title),
+                detail = stringResource(R.string.onboarding_notif_detail),
+                actionLabel = stringResource(R.string.onboarding_action_allow),
                 enabled = true,
                 accent = accent,
                 primary = primary,
@@ -137,7 +145,7 @@ internal fun PermissionOnboardingSheet(
                     onClick = onContinue,
                     modifier = Modifier.heightIn(min = 56.dp),
                 ) {
-                    Text(text = "Skip for now", color = secondary, fontSize = 15.sp)
+                    Text(text = stringResource(R.string.onboarding_skip), color = secondary, fontSize = 15.sp)
                 }
                 Button(
                     onClick = onContinue,
@@ -145,7 +153,11 @@ internal fun PermissionOnboardingSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
                     modifier = Modifier.heightIn(min = 56.dp),
                 ) {
-                    Text(text = "Open Dashboard", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        text = stringResource(R.string.onboarding_open_dashboard),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
         }

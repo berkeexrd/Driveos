@@ -362,9 +362,34 @@ internal class FakeDrivingStateRepository : DrivingStateRepository {
 internal class FakeVoiceAssistant : VoiceAssistant {
     override val state = MutableStateFlow<VoiceAssistantState>(VoiceAssistantState.Idle)
     var triggerCount = 0
+    var stopCount = 0
+    val submittedTranscripts = mutableListOf<String>()
+
     override suspend fun trigger(): Boolean {
         triggerCount++
+        state.value = VoiceAssistantState.Listening
         return true
+    }
+
+    override suspend fun submitTranscript(transcript: String): com.driveos.core.model.VoiceCommandOutcome {
+        submittedTranscripts += transcript
+        val cmd = when {
+            transcript.contains("home", ignoreCase = true) -> com.driveos.core.model.VoiceCommand.NavigateHome
+            transcript.contains("play", ignoreCase = true) -> com.driveos.core.model.VoiceCommand.MediaPlay
+            else -> com.driveos.core.model.VoiceCommand.Unknown(transcript)
+        }
+        val outcome = com.driveos.core.model.VoiceCommandOutcome(
+            command = cmd,
+            spokenResponse = "Executed: $transcript",
+            succeeded = cmd !is com.driveos.core.model.VoiceCommand.Unknown,
+        )
+        state.value = VoiceAssistantState.Executed(outcome)
+        return outcome
+    }
+
+    override fun stopListening() {
+        stopCount++
+        state.value = VoiceAssistantState.Idle
     }
 }
 
@@ -372,4 +397,116 @@ internal class FakeVehicleInputDispatcher : VehicleInputDispatcher {
     private val _actions = MutableSharedFlow<VehicleInputAction>(extraBufferCapacity = 16)
     override val actions: SharedFlow<VehicleInputAction> = _actions
     override fun dispatch(action: VehicleInputAction): Boolean = _actions.tryEmit(action)
+}
+
+internal class FakeCameraRepository : com.driveos.core.model.CameraRepository {
+    override val availableFeeds = MutableStateFlow<List<com.driveos.core.model.CameraFeedConfig>>(emptyList())
+    override val activeFeed = MutableStateFlow<com.driveos.core.model.CameraFeedConfig?>(null)
+    override val feedState = MutableStateFlow<com.driveos.core.model.CameraFeedState>(com.driveos.core.model.CameraFeedState.Idle)
+    override val reverseAutoTriggered = MutableStateFlow(false)
+
+    var refreshCount = 0
+
+    override fun selectFeed(feedId: String?) {
+        activeFeed.value = if (feedId == null) null else availableFeeds.value.firstOrNull { it.id == feedId }
+    }
+
+    override fun addOrUpdateRtspFeed(
+        label: String,
+        rtspUrl: String,
+        isReverseCamera: Boolean,
+    ): Result<com.driveos.core.model.CameraFeedConfig> {
+        if (!rtspUrl.startsWith("rtsp://", ignoreCase = true)) {
+            return Result.failure(IllegalArgumentException("URL must start with rtsp://"))
+        }
+        val feed = com.driveos.core.model.CameraFeedConfig(
+            id = "rtsp_${availableFeeds.value.size + 1}",
+            label = label,
+            type = com.driveos.core.model.CameraFeedType.IP_RTSP,
+            rtspUrl = rtspUrl,
+            isReverseCamera = isReverseCamera,
+            showGuidelines = isReverseCamera,
+        )
+        availableFeeds.value = availableFeeds.value + feed
+        return Result.success(feed)
+    }
+
+    override fun removeRtspFeed(feedId: String) {
+        availableFeeds.value = availableFeeds.value.filterNot { it.id == feedId }
+        if (activeFeed.value?.id == feedId) activeFeed.value = availableFeeds.value.firstOrNull()
+    }
+
+    override fun toggleGuidelines() {
+        val current = activeFeed.value ?: return
+        val toggled = current.copy(showGuidelines = !current.showGuidelines)
+        activeFeed.value = toggled
+        availableFeeds.value = availableFeeds.value.map { if (it.id == toggled.id) toggled else it }
+    }
+
+    override fun refreshCameras() {
+        refreshCount++
+    }
+
+    override fun reportStreamState(state: com.driveos.core.model.CameraFeedState) {
+        feedState.value = state
+    }
+}
+
+internal class FakeNotificationPriorityFilter : com.driveos.core.model.NotificationPriorityFilter {
+    override val policy = MutableStateFlow(com.driveos.core.model.NotificationFilterPolicy())
+
+    override fun updatePolicy(
+        transform: (com.driveos.core.model.NotificationFilterPolicy) -> com.driveos.core.model.NotificationFilterPolicy,
+    ) {
+        policy.value = transform(policy.value)
+    }
+
+    override fun evaluate(
+        notification: MessageNotification,
+        favoriteNames: Set<String>,
+        drivingState: DrivingState,
+    ): com.driveos.core.model.PrioritizedNotification {
+        val p = policy.value
+        val isFav = favoriteNames.any { it.equals(notification.sender, ignoreCase = true) }
+        val isMoving = drivingState != DrivingState.PARKED
+        val priority = when {
+            notification.appPackage in p.mutedPackages -> com.driveos.core.model.NotificationPriority.MUTED
+            isFav && p.alwaysAllowFavorites -> com.driveos.core.model.NotificationPriority.HIGH
+            else -> com.driveos.core.model.NotificationPriority.NORMAL
+        }
+        val suppressed = priority == com.driveos.core.model.NotificationPriority.MUTED ||
+            (isMoving && p.quietWhileMoving && priority == com.driveos.core.model.NotificationPriority.NORMAL)
+        return com.driveos.core.model.PrioritizedNotification(
+            notification = notification,
+            priority = priority,
+            suppressed = suppressed,
+            reason = if (suppressed) "Quiet while moving" else "",
+        )
+    }
+
+    override fun rank(
+        notifications: List<MessageNotification>,
+        favoriteNames: Set<String>,
+        drivingState: DrivingState,
+    ): List<com.driveos.core.model.PrioritizedNotification> = notifications
+        .map { evaluate(it, favoriteNames, drivingState) }
+        .sortedBy { it.priority.ordinal }
+}
+
+internal class FakeExternalWidgetRepository : com.driveos.core.model.ExternalWidgetRepository {
+    override val pluginCards = MutableStateFlow<List<com.driveos.core.model.ExternalWidgetCard>>(emptyList())
+    override val hostedAppWidgets = MutableStateFlow<List<com.driveos.core.model.HostedAppWidget>>(emptyList())
+    var refreshCount = 0
+
+    override fun refreshPlugins() {
+        refreshCount++
+    }
+
+    override fun registerAppWidget(widget: com.driveos.core.model.HostedAppWidget) {
+        hostedAppWidgets.value = hostedAppWidgets.value.filterNot { it.appWidgetId == widget.appWidgetId } + widget
+    }
+
+    override fun removeAppWidget(appWidgetId: Int) {
+        hostedAppWidgets.value = hostedAppWidgets.value.filterNot { it.appWidgetId == appWidgetId }
+    }
 }

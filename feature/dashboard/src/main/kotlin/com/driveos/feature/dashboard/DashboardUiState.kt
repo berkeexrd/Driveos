@@ -6,14 +6,18 @@ import com.driveos.core.model.AmbientSource
 import com.driveos.core.model.AmbientState
 import com.driveos.core.model.AppSettings
 import com.driveos.core.model.CallState
+import com.driveos.core.model.CameraFeedConfig
+import com.driveos.core.model.CameraFeedState
 import com.driveos.core.model.CommsAccess
 import com.driveos.core.model.DashboardWidget
 import com.driveos.core.model.Destination
 import com.driveos.core.model.DockDestination
 import com.driveos.core.model.DriverProfile
 import com.driveos.core.model.DrivingState
+import com.driveos.core.model.ExternalWidgetCard
 import com.driveos.core.model.FavoriteContact
 import com.driveos.core.model.GeocodeResult
+import com.driveos.core.model.HostedAppWidget
 import com.driveos.core.model.ImportMode
 import com.driveos.core.model.LayoutMode
 import com.driveos.core.model.LocationAvailability
@@ -24,12 +28,14 @@ import com.driveos.core.model.MediaState
 import com.driveos.core.model.MessageNotification
 import com.driveos.core.model.NavApp
 import com.driveos.core.model.NavigationState
+import com.driveos.core.model.NotificationFilterPolicy
 import com.driveos.core.model.ObdConnectionState
 import com.driveos.core.model.ObdDevice
 import com.driveos.core.model.ObdReading
 import com.driveos.core.model.OverspeedAlert
 import com.driveos.core.model.PerformancePolicy
 import com.driveos.core.model.PerformanceTier
+import com.driveos.core.model.PrioritizedNotification
 import com.driveos.core.model.QuickDestinationEta
 import com.driveos.core.model.SpeedAlertSettings
 import com.driveos.core.model.SpeedLimit
@@ -49,6 +55,12 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** Active full-screen Mode B projection overlay role. */
+enum class ProjectionOverlayMode {
+    SOURCE,
+    RECEIVER,
+}
+
 /** A launchable Android app entry for the Apps dock destination. */
 @Immutable
 data class LauncherAppItem(
@@ -57,10 +69,11 @@ data class LauncherAppItem(
     val icon: ImageBitmap? = null,
 )
 
-/** Transient UI state for navigation search, overlays, and customization editor. */
+/** Transient UI state for navigation search, overlays, projection, and customization editor. */
 @Immutable
 data class DashboardOverlayState(
     val activeDockOverlay: DockDestination? = null,
+    val activeProjectionMode: ProjectionOverlayMode? = null,
     val isCustomizingLayout: Boolean = false,
     val customizingMode: LayoutMode = LayoutMode.STANDARD_LANDSCAPE,
     val searchQuery: String = "",
@@ -95,6 +108,8 @@ data class DashboardUiState(
     val mediaArtwork: ImageBitmap? = null,
     val favoriteContacts: List<FavoriteContact> = emptyList(),
     val messages: List<MessageNotification> = emptyList(),
+    val prioritizedMessages: List<PrioritizedNotification> = emptyList(),
+    val notificationFilterPolicy: NotificationFilterPolicy = NotificationFilterPolicy(),
     val callState: CallState = CallState.Idle,
     val commsAccess: CommsAccess = CommsAccess(
         contactsGranted = false,
@@ -102,6 +117,12 @@ data class DashboardUiState(
         phoneStateGranted = false,
         notificationAccessGranted = false,
     ),
+    val cameraFeeds: List<CameraFeedConfig> = emptyList(),
+    val activeCameraFeed: CameraFeedConfig? = null,
+    val cameraFeedState: CameraFeedState = CameraFeedState.Idle,
+    val cameraReverseAutoTriggered: Boolean = false,
+    val externalWidgets: List<ExternalWidgetCard> = emptyList(),
+    val hostedAppWidgets: List<HostedAppWidget> = emptyList(),
     val appSettings: AppSettings = AppSettings(),
     val activeProfile: DriverProfile = DriverProfile.default(),
     val profiles: List<DriverProfile> = listOf(DriverProfile.default()),
@@ -131,6 +152,18 @@ data class DashboardUiState(
     val isNight: Boolean get() = resolveIsNight(theme.dayNightMode, ambient)
 
     val isLiteMode: Boolean get() = performancePolicy.tier == PerformanceTier.LITE
+
+    /** Third-party plugin cards explicitly marked driving-safe for glanceable dashboard rendering. */
+    val drivingSafeExternalWidgets: List<ExternalWidgetCard>
+        get() = externalWidgets.filter { it.drivingSafe }
+
+    /** External plugin cards allowed in the current [drivingState] (all when PARKED, driving-safe only when MOVING/UNKNOWN). */
+    val visibleExternalWidgets: List<ExternalWidgetCard>
+        get() = if (drivingState == DrivingState.PARKED) externalWidgets else drivingSafeExternalWidgets
+
+    /** Hosted Android AppWidgets strictly hidden while MOVING/UNKNOWN per COMPLIANCE.md. */
+    val visibleHostedAppWidgets: List<HostedAppWidget>
+        get() = if (drivingState == DrivingState.PARKED) hostedAppWidgets else emptyList()
 
     fun arrangementFor(mode: LayoutMode): WidgetArrangement =
         arrangements[mode]?.normalized() ?: WidgetArrangement.default(mode)
@@ -163,6 +196,8 @@ sealed interface DashboardEvent {
     data class SelectDock(val destination: DockDestination) : DashboardEvent
     data object CloseOverlay : DashboardEvent
     data object TriggerVoice : DashboardEvent
+    data class SubmitVoiceTranscript(val transcript: String) : DashboardEvent
+    data object StopVoiceListening : DashboardEvent
     data object DismissBanner : DashboardEvent
 
     // Navigation
@@ -178,17 +213,37 @@ sealed interface DashboardEvent {
     data class SendMediaCommand(val command: MediaCommand) : DashboardEvent
     data class SelectMediaSource(val packageName: String) : DashboardEvent
 
-    // Phone / Comms
+    // Phone / Comms / Notification Filter
     data class CallContact(val contact: FavoriteContact) : DashboardEvent
     data class AddFavoriteContact(val name: String, val phoneNumber: String) : DashboardEvent
     data class RemoveFavoriteContact(val contactId: String) : DashboardEvent
     data class DismissMessage(val key: String) : DashboardEvent
     data class ReplyMessage(val key: String, val text: String) : DashboardEvent
+    data class UpdateNotificationFilterPolicy(
+        val transform: (NotificationFilterPolicy) -> NotificationFilterPolicy,
+    ) : DashboardEvent
 
     // Vehicle / OBD
     data object RefreshObdDevices : DashboardEvent
     data class ConnectObd(val device: ObdDevice) : DashboardEvent
     data object DisconnectObd : DashboardEvent
+
+    // Camera (USB UVC / Rear / IP RTSP)
+    data class SelectCameraFeed(val feedId: String?) : DashboardEvent
+    data class AddRtspCamera(val label: String, val rtspUrl: String, val isReverseCamera: Boolean) : DashboardEvent
+    data class RemoveRtspCamera(val feedId: String) : DashboardEvent
+    data object ToggleCameraGuidelines : DashboardEvent
+    data object RefreshCameras : DashboardEvent
+    data class ReportCameraStreamState(val state: CameraFeedState) : DashboardEvent
+
+    // Mode B Projection
+    data class OpenProjection(val mode: ProjectionOverlayMode) : DashboardEvent
+    data object CloseProjection : DashboardEvent
+
+    // Third-Party Widgets & Parked AppWidgets
+    data object RefreshExternalWidgets : DashboardEvent
+    data class RegisterAppWidget(val widget: HostedAppWidget) : DashboardEvent
+    data class RemoveAppWidget(val appWidgetId: Int) : DashboardEvent
 
     // Settings / Theme / Profiles
     data class UpdateTheme(val transform: (ThemeSettings) -> ThemeSettings) : DashboardEvent

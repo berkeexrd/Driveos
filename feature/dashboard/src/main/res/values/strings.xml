@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dock Destinations -->
+    <string name="dock_navigation">Navigation</string>
+    <string name="dock_media">Media</string>
+    <string name="dock_phone">Phone</string>
+    <string name="dock_vehicle">Vehicle</string>
+    <string name="dock_camera">Camera</string>
+    <string name="dock_apps">Apps</string>
+    <string name="dock_settings">Settings</string>
+    <string name="dock_close_desc">Close %1$s</string>
+
+    <!-- Main Dashboard -->
+    <string name="dashboard_where_to">Where to?</string>
+    <string name="dashboard_search_short">Search</string>
+    <string name="dashboard_home">Home</string>
+    <string name="dashboard_work">Work</string>
+    <string name="dashboard_ready_to_navigate">Ready to navigate</string>
+    <string name="dashboard_tap_where_to_begin">Tap Where to? or Home / Work to begin</string>
+    <string name="dashboard_quick_calls">Quick Calls</string>
+    <string name="dashboard_open_phone">Open Phone</string>
+    <string name="dashboard_no_favorites_short">No favorites yet — tap Phone to add</string>
+    <string name="dashboard_messages">Messages</string>
+    <string name="dashboard_no_unread_messages">No unread messages</string>
+    <string name="dashboard_vehicle_obd">Vehicle OBD</string>
+    <string name="dashboard_obd_not_connected">OBD not connected</string>
+    <string name="dashboard_over_speed_limit">Over speed limit (%1$d %2$s)</string>
+    <string name="dashboard_overspeed_alert_desc">Overspeed alert</string>
+    <string name="dashboard_enable_media_access">Enable Media Access</string>
+    <string name="dashboard_nothing_playing">Nothing Playing</string>
+    <string name="dashboard_dismiss">Dismiss</string>
+    <string name="dashboard_primary_dock">Primary dock</string>
+    <string name="dashboard_more_destinations">More destinations</string>
+
+    <!-- Lockouts -->
+    <string name="lockout_moving">Locked while moving</string>
+    <string name="lockout_keyboard_search">Keyboard search is locked while moving. Select Home, Work, Favorites, or Recents below.</string>
+    <string name="lockout_messages_hidden">Message bodies and replies are hidden while moving.</string>
+    <string name="lockout_apps_limited">App list is limited while moving to reduce driver distraction.</string>
+    <string name="lockout_settings_park">Settings and customization are locked while moving. Park the vehicle to edit.</string>
+    <string name="lockout_rtsp_park">Adding or removing RTSP camera streams is locked while moving.</string>
+    <string name="lockout_appwidgets_park">Third-party Android AppWidgets are hidden while moving.</string>
+
+    <!-- Camera Overlay -->
+    <string name="camera_refresh">Refresh Cameras</string>
+    <string name="camera_add_rtsp">+ RTSP</string>
+    <string name="camera_guidelines">Guidelines</string>
+    <string name="camera_guidelines_on">Guidelines On</string>
+    <string name="camera_guidelines_off">Guidelines Off</string>
+    <string name="camera_reverse_badge">Reverse</string>
+    <string name="camera_remove_feed">Remove</string>
+    <string name="camera_no_feed_title">No camera feed connected</string>
+    <string name="camera_no_feed_body">Connect a USB UVC external camera, grant Camera permission for the rear dashcam, or add an IP/RTSP stream while parked.</string>
+    <string name="camera_rtsp_label_placeholder">Camera label (e.g. Rear Cam)</string>
+    <string name="camera_rtsp_url_placeholder">rtsp://192.168.1.50:554/stream</string>
+    <string name="camera_rtsp_is_reverse">Reverse camera (stays active while moving)</string>
+    <string name="camera_rtsp_save">Save Stream</string>
+    <string name="camera_rtsp_cancel">Cancel</string>
+    <string name="camera_state_connecting">Connecting to camera…</string>
+    <string name="camera_state_streaming">Live · %1$dx%2$d</string>
+    <string name="camera_state_streaming_simple">Live</string>
+    <string name="camera_state_locked">Locked while moving</string>
+    <string name="camera_state_unavailable">Camera unavailable</string>
+
+    <!-- Projection (Mode B) -->
+    <string name="projection_section_title">Projection (Mode B)</string>
+    <string name="projection_section_hint">Project DriveOS over USB AOA, Wi-Fi TCP, or Wi-Fi Direct to an aftermarket head unit, or turn this screen into a receiver.</string>
+    <string name="projection_launch_source">Project to Head Unit (Source)</string>
+    <string name="projection_launch_receiver">Head Unit Receiver (Sink)</string>
+    <string name="projection_close">Close Projection</string>
+
+    <!-- Voice Assistant -->
+    <string name="voice_trigger_desc">Voice Assistant</string>
+    <string name="voice_section_title">Voice Assistant</string>
+    <string name="voice_listening">Listening for driving command…</string>
+    <string name="voice_processing">Processing: \"%1$s\"</string>
+    <string name="voice_stop">Stop</string>
+    <string name="voice_test_hint">Parked quick voice commands:</string>
+    <string name="voice_cmd_navigate_home">Navigate Home</string>
+    <string name="voice_cmd_play">Play</string>
+    <string name="voice_cmd_read_last_message">Read last message</string>
+
+    <!-- Smart Notification Priority Filter -->
+    <string name="notif_filter_section">Smart Notification Filter</string>
+    <string name="notif_filter_quiet_moving">Quiet while moving</string>
+    <string name="notif_filter_quiet_moving_desc">Suppresses low-priority chatter while the vehicle is in motion.</string>
+    <string name="notif_filter_favorites">Always allow favorites</string>
+    <string name="notif_filter_favorites_desc">Prioritizes messages from starred favorite contacts.</string>
+    <string name="notif_filter_allow_calls">Allow calls</string>
+    <string name="notif_filter_allow_calls_desc">Keeps incoming call alerts visible while driving.</string>
+    <string name="notif_priority_critical">CRITICAL</string>
+    <string name="notif_priority_high">HIGH</string>
+    <string name="notif_priority_normal">NORMAL</string>
+    <string name="notif_priority_low">LOW</string>
+    <string name="notif_priority_muted">MUTED</string>
+    <string name="notif_suppressed_prefix">Filtered:</string>
+
+    <!-- External Widgets & Parked AppWidgets -->
+    <string name="widgets_section_title">Widgets &amp; Plugins</string>
+    <string name="widgets_refresh_plugins">Refresh Plugins</string>
+    <string name="widgets_no_plugins">No third-party DriveOS widget plugins installed.</string>
+    <string name="widgets_badge_driving_safe">Driving Safe</string>
+    <string name="widgets_badge_parked_only">Parked Only</string>
+    <string name="widgets_parked_appwidgets_title">Parked AppWidgets</string>
+    <string name="widgets_no_appwidgets">No Android AppWidgets registered.</string>
+    <string name="widgets_remove_widget">Remove</string>
+
+    <!-- Vehicle / OBD & Settings headers -->
+    <string name="vehicle_live_telemetry">Live Vehicle Telemetry</string>
+    <string name="vehicle_obd_header">OBD-II Adapter (ELM327)</string>
+    <string name="vehicle_obd_scan">Scan</string>
+    <string name="settings_customize_layout">Customize Dashboard Layout (%1$s)</string>
+    <string name="settings_theme_engine">Live-Preview Theme Engine</string>
+    <string name="settings_units_nav">Units, Speed Alerts &amp; Navigation</string>
+    <string name="settings_profiles">Driver &amp; Vehicle Profiles</string>
+</resources>

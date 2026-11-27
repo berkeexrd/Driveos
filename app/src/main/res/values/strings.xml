@@ -1,3 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DriveOS</string>
     <string name="nav_fgs_channel_name">Active Navigation</string>
@@ -5,4 +6,25 @@
     <string name="nav_fgs_routing_title">Calculating route…</string>
     <string name="nav_fgs_active_title">Navigating to %1$s</string>
     <string name="nav_fgs_stop_action">Stop</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_title">Welcome to DriveOS</string>
+    <string name="onboarding_privacy_body">All driving data stays on your device. DriveOS has no accounts, analytics, or ads. Map tiles, routing, geocoding, and weather requests go only to configurable open endpoints (OpenFreeMap, OpenStreetMap/FOSSGIS, Open-Meteo).</string>
+    <string name="onboarding_location_title">Location (GPS speed, map &amp; ETA)</string>
+    <string name="onboarding_location_granted_detail">Granted — live speed, position and routing active.</string>
+    <string name="onboarding_location_pending_detail">Processed locally; never collected in the background when idle.</string>
+    <string name="onboarding_media_title">Media &amp; Messages Access</string>
+    <string name="onboarding_media_granted_detail">Enabled — universal media controls &amp; driving-safe message previews active.</string>
+    <string name="onboarding_media_pending_detail">Optional special access in Android Settings. Nothing is stored or uploaded.</string>
+    <string name="onboarding_notif_title">Navigation Notifications</string>
+    <string name="onboarding_notif_detail">Shows ongoing turn-by-turn status while active guidance is running.</string>
+    <string name="onboarding_action_granted">Granted</string>
+    <string name="onboarding_action_allow">Allow</string>
+    <string name="onboarding_action_enabled">Enabled</string>
+    <string name="onboarding_action_settings">Settings</string>
+    <string name="onboarding_skip">Skip for now</string>
+    <string name="onboarding_open_dashboard">Open Dashboard</string>
+
+    <!-- Secondary Cluster Display -->
+    <string name="cluster_ready_guidance">DriveOS Cluster</string>
 </resources>

@@ -145,21 +145,51 @@ interface VehicleInputDispatcher {
     fun dispatch(action: VehicleInputAction): Boolean
 }
 
-/** Voice trigger hook state. */
+/** Structured driving intent recognized by the on-device voice command grammar (EN + TR). */
+sealed interface VoiceCommand {
+    data object NavigateHome : VoiceCommand
+    data object NavigateWork : VoiceCommand
+    data class NavigateTo(val query: String) : VoiceCommand
+    data object CancelNavigation : VoiceCommand
+    data class CallContact(val nameQuery: String) : VoiceCommand
+    data object MediaPlay : VoiceCommand
+    data object MediaPause : VoiceCommand
+    data object MediaNext : VoiceCommand
+    data object MediaPrevious : VoiceCommand
+    data object ReadLastMessage : VoiceCommand
+    data class Unknown(val rawTranscript: String) : VoiceCommand
+}
+
+/** Result of executing a parsed [VoiceCommand], including the spoken TTS confirmation. */
+data class VoiceCommandOutcome(
+    val command: VoiceCommand,
+    val spokenResponse: String,
+    val succeeded: Boolean,
+)
+
+/** Voice assistant state (on-device recognizer + offline command grammar + system fallback). */
 sealed interface VoiceAssistantState {
     data object Idle : VoiceAssistantState
     data object Listening : VoiceAssistantState
+    data class Processing(val transcript: String) : VoiceAssistantState
+    data class Executed(val outcome: VoiceCommandOutcome) : VoiceAssistantState
     data class Unavailable(val reason: String) : VoiceAssistantState
 }
 
 /**
- * Voice trigger hook (spec: "Voice trigger hook"; offline assistant is Phase 2).
- * MVP implementation hands off to the system assistant (`ACTION_VOICE_COMMAND` / `ACTION_ASSIST`)
- * and reports [VoiceAssistantState.Unavailable] when no handler exists.
+ * Offline-first driving voice assistant (on-device `SpeechRecognizer` + EN/TR driving command grammar
+ * + `TextToSpeech` responses, with system `ACTION_VOICE_COMMAND` fallback and honest [VoiceAssistantState.Unavailable]
+ * when no recognizer is present).
  */
 interface VoiceAssistant {
     val state: StateFlow<VoiceAssistantState>
 
-    /** @return true if an assistant was launched / started listening. */
+    /** Starts listening or launches fallback recognizer. @return true if listening/launch succeeded. */
     suspend fun trigger(): Boolean
+
+    /** Parses and executes a recognized transcript offline via the driving command grammar + TTS. */
+    suspend fun submitTranscript(transcript: String): VoiceCommandOutcome? = null
+
+    /** Cancels active listening and returns to [VoiceAssistantState.Idle]. */
+    fun stopListening() {}
 }

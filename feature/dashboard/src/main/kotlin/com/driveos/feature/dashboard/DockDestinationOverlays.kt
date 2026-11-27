@@ -2,6 +2,7 @@ package com.driveos.feature.dashboard
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,10 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.driveos.core.adaptive.AdaptiveLayoutInfo
+import com.driveos.core.camera.DriveCameraPreview
+import com.driveos.core.designsystem.component.AccentDot
 import com.driveos.core.designsystem.component.Artwork
 import com.driveos.core.designsystem.component.ColorSwatch
 import com.driveos.core.designsystem.component.DriveButton
@@ -56,13 +60,15 @@ import com.driveos.core.designsystem.component.PlayPauseButton
 import com.driveos.core.designsystem.component.SectionHeader
 import com.driveos.core.designsystem.component.SegmentedChoice
 import com.driveos.core.designsystem.component.glyph
-import com.driveos.core.designsystem.component.label
 import com.driveos.core.designsystem.focus.driveFocusable
 import com.driveos.core.designsystem.glass.GlassPanel
+import com.driveos.core.designsystem.glass.glassSurface
 import com.driveos.core.designsystem.icon.DriveGlyph
 import com.driveos.core.designsystem.theme.DriveTheme
 import com.driveos.core.model.AnimationIntensity
 import com.driveos.core.model.CallState
+import com.driveos.core.model.CameraFeedState
+import com.driveos.core.model.CameraFeedType
 import com.driveos.core.model.DayNightMode
 import com.driveos.core.model.Destination
 import com.driveos.core.model.DestinationKind
@@ -74,7 +80,9 @@ import com.driveos.core.model.MediaAccessState
 import com.driveos.core.model.MediaCommand
 import com.driveos.core.model.NavApp
 import com.driveos.core.model.NavigationState
+import com.driveos.core.model.NotificationPriority
 import com.driveos.core.model.ObdConnectionState
+import com.driveos.core.model.PrioritizedNotification
 import com.driveos.core.model.SpeedUnit
 import com.driveos.core.model.TemperatureUnit
 import com.driveos.core.model.ThemeSettings
@@ -82,6 +90,17 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+
+@Composable
+internal fun DockDestination.localizedLabel(): String = when (this) {
+    DockDestination.NAVIGATION -> stringResource(R.string.dock_navigation)
+    DockDestination.MEDIA -> stringResource(R.string.dock_media)
+    DockDestination.PHONE -> stringResource(R.string.dock_phone)
+    DockDestination.VEHICLE -> stringResource(R.string.dock_vehicle)
+    DockDestination.CAMERA -> stringResource(R.string.dock_camera)
+    DockDestination.APPS -> stringResource(R.string.dock_apps)
+    DockDestination.SETTINGS -> stringResource(R.string.dock_settings)
+}
 
 @Composable
 internal fun DockOverlayContainer(
@@ -97,6 +116,7 @@ internal fun DockOverlayContainer(
     modifier: Modifier = Modifier,
 ) {
     val c = DriveTheme.colors
+    val title = destination.localizedLabel()
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
@@ -121,11 +141,11 @@ internal fun DockOverlayContainer(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         DriveIcon(destination.glyph(), contentDescription = null, tint = c.accent, size = 28.dp)
-                        Text(destination.label(), style = DriveTheme.typography.title, color = c.textPrimary)
+                        Text(title, style = DriveTheme.typography.title, color = c.textPrimary)
                     }
                     DriveIconButton(
                         glyph = DriveGlyph.CLOSE,
-                        contentDescription = "Close ${destination.label()}",
+                        contentDescription = stringResource(R.string.dock_close_desc, title),
                         onClick = { onEvent(DashboardEvent.CloseOverlay) },
                         filled = true,
                     )
@@ -134,26 +154,36 @@ internal fun DockOverlayContainer(
                 HairlineDivider()
                 Spacer(Modifier.height(12.dp))
 
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    when (destination) {
-                        DockDestination.NAVIGATION -> NavigationOverlayContent(uiState, onEvent)
-                        DockDestination.MEDIA -> MediaOverlayContent(uiState, onEvent, onOpenNotificationAccess)
-                        DockDestination.PHONE -> PhoneOverlayContent(uiState, onEvent, onOpenNotificationAccess)
-                        DockDestination.VEHICLE -> VehicleOverlayContent(uiState, onEvent)
-                        DockDestination.CAMERA -> CameraOverlayContent()
-                        DockDestination.APPS -> AppsOverlayContent(uiState, installedApps, onLaunchApp)
-                        DockDestination.SETTINGS -> SettingsOverlayContent(
-                            uiState = uiState,
-                            layoutInfo = layoutInfo,
-                            onEvent = onEvent,
-                            onRequestExportProfiles = onRequestExportProfiles,
-                            onRequestImportProfiles = onRequestImportProfiles,
-                        )
+                if (destination == DockDestination.CAMERA) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                    ) {
+                        CameraOverlayContent(uiState = uiState, onEvent = onEvent)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        when (destination) {
+                            DockDestination.NAVIGATION -> NavigationOverlayContent(uiState, onEvent)
+                            DockDestination.MEDIA -> MediaOverlayContent(uiState, onEvent, onOpenNotificationAccess)
+                            DockDestination.PHONE -> PhoneOverlayContent(uiState, onEvent, onOpenNotificationAccess)
+                            DockDestination.VEHICLE -> VehicleOverlayContent(uiState, onEvent)
+                            DockDestination.CAMERA -> Unit
+                            DockDestination.APPS -> AppsOverlayContent(uiState, installedApps, onLaunchApp)
+                            DockDestination.SETTINGS -> SettingsOverlayContent(
+                                uiState = uiState,
+                                layoutInfo = layoutInfo,
+                                onEvent = onEvent,
+                                onRequestExportProfiles = onRequestExportProfiles,
+                                onRequestImportProfiles = onRequestImportProfiles,
+                            )
+                        }
                     }
                 }
             }
@@ -609,7 +639,16 @@ private fun PhoneOverlayContent(
 
         HairlineDivider()
 
-        SectionHeader("Messages (Distraction-Safe)")
+        // Smart Notification Priority Filter controls
+        NotificationFilterControls(
+            uiState = uiState,
+            editable = isParked,
+            onEvent = onEvent,
+        )
+
+        HairlineDivider()
+
+        SectionHeader(stringResource(R.string.dashboard_messages))
         if (!uiState.commsAccess.notificationAccessGranted) {
             DriveButton(
                 text = "Enable Notification Access for Messages",
@@ -619,12 +658,25 @@ private fun PhoneOverlayContent(
             )
         }
         if (!uiState.uxRestrictions.keyboardAllowed) {
-            LockoutNotice("Message bodies and replies are hidden while moving.")
+            LockoutNotice(stringResource(R.string.lockout_messages_hidden))
         }
-        if (uiState.messages.isEmpty()) {
-            Text("No messaging notifications.", style = DriveTheme.typography.label, color = c.textMuted)
+        val rankedMessages = if (uiState.prioritizedMessages.isNotEmpty()) {
+            uiState.prioritizedMessages
         } else {
-            uiState.messages.take(uiState.uxRestrictions.maxListItems).forEach { msg ->
+            uiState.messages.map {
+                PrioritizedNotification(
+                    notification = it,
+                    priority = NotificationPriority.NORMAL,
+                    suppressed = false,
+                    reason = "",
+                )
+            }
+        }
+        if (rankedMessages.isEmpty()) {
+            Text(stringResource(R.string.dashboard_no_unread_messages), style = DriveTheme.typography.label, color = c.textMuted)
+        } else {
+            rankedMessages.take(uiState.uxRestrictions.maxListItems).forEach { entry ->
+                val msg = entry.notification
                 val isMoving = !uiState.uxRestrictions.keyboardAllowed
                 val preview = if (isMoving) {
                     msg.preview.take(minOf(uiState.uxRestrictions.maxMessagePreviewChars, 40))
@@ -635,15 +687,42 @@ private fun PhoneOverlayContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(DriveTheme.dimens.buttonShape)
-                        .background(c.activePill)
+                        .background(if (entry.suppressed) c.activePill.copy(alpha = 0.5f) else c.activePill)
                         .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    DriveIcon(DriveGlyph.MESSAGE, contentDescription = null, tint = c.accent)
-                    Column(Modifier.weight(1f)) {
-                        Text("${msg.sender} · ${msg.appLabel}", style = DriveTheme.typography.labelLarge, color = c.textPrimary, maxLines = 1)
-                        Text(preview, style = DriveTheme.typography.label, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    DriveIcon(
+                        DriveGlyph.MESSAGE,
+                        contentDescription = null,
+                        tint = if (entry.suppressed) c.textMuted else c.accent,
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "${msg.sender} · ${msg.appLabel}",
+                                style = DriveTheme.typography.labelLarge,
+                                color = if (entry.suppressed) c.textSecondary else c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            PriorityBadgePill(priority = entry.priority)
+                        }
+                        Text(
+                            text = if (entry.suppressed && entry.reason.isNotBlank()) {
+                                "${stringResource(R.string.notif_suppressed_prefix)} ${entry.reason}"
+                            } else {
+                                preview
+                            },
+                            style = DriveTheme.typography.label,
+                            color = if (entry.suppressed) c.textMuted else c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     if (!isMoving && msg.canReply) {
                         DriveButton(
@@ -664,6 +743,45 @@ private fun PhoneOverlayContent(
     }
 }
 
+@Composable
+private fun NotificationFilterControls(
+    uiState: DashboardUiState,
+    editable: Boolean,
+    onEvent: (DashboardEvent) -> Unit,
+) {
+    val policy = uiState.notificationFilterPolicy
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionHeader(stringResource(R.string.notif_filter_section))
+        DriveSwitchRow(
+            label = stringResource(R.string.notif_filter_quiet_moving),
+            supporting = stringResource(R.string.notif_filter_quiet_moving_desc),
+            checked = policy.quietWhileMoving,
+            enabled = editable,
+            onCheckedChange = { checked ->
+                onEvent(DashboardEvent.UpdateNotificationFilterPolicy { it.copy(quietWhileMoving = checked) })
+            },
+        )
+        DriveSwitchRow(
+            label = stringResource(R.string.notif_filter_favorites),
+            supporting = stringResource(R.string.notif_filter_favorites_desc),
+            checked = policy.alwaysAllowFavorites,
+            enabled = editable,
+            onCheckedChange = { checked ->
+                onEvent(DashboardEvent.UpdateNotificationFilterPolicy { it.copy(alwaysAllowFavorites = checked) })
+            },
+        )
+        DriveSwitchRow(
+            label = stringResource(R.string.notif_filter_allow_calls),
+            supporting = stringResource(R.string.notif_filter_allow_calls_desc),
+            checked = policy.allowCalls,
+            enabled = editable,
+            onCheckedChange = { checked ->
+                onEvent(DashboardEvent.UpdateNotificationFilterPolicy { it.copy(allowCalls = checked) })
+            },
+        )
+    }
+}
+
 /* ------------------------------------ 4. VEHICLE (OBD) ------------------------------------ */
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -674,7 +792,7 @@ private fun VehicleOverlayContent(
 ) {
     val c = DriveTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SectionHeader("Live Vehicle Telemetry")
+        SectionHeader(stringResource(R.string.vehicle_live_telemetry))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -703,11 +821,14 @@ private fun VehicleOverlayContent(
         }
 
         HairlineDivider()
+        ProjectionLaunchSection(onEvent = onEvent)
+
+        HairlineDivider()
         SectionHeader(
-            text = "OBD-II Adapter (ELM327)",
+            text = stringResource(R.string.vehicle_obd_header),
             trailing = {
                 DriveButton(
-                    text = "Scan",
+                    text = stringResource(R.string.vehicle_obd_scan),
                     glyph = DriveGlyph.BLUETOOTH,
                     style = DriveButtonStyle.GHOST,
                     onClick = { onEvent(DashboardEvent.RefreshObdDevices) },
@@ -797,38 +918,236 @@ private fun VehicleOverlayContent(
     }
 }
 
-/* ------------------------------------ 5. CAMERA (HONEST PHASE-2 HOOK) ------------------------------------ */
+/* ------------------------------------ 5. CAMERA (USB UVC / REAR / IP RTSP) ------------------------------------ */
 
 @Composable
-private fun CameraOverlayContent() {
+private fun CameraOverlayContent(
+    uiState: DashboardUiState,
+    onEvent: (DashboardEvent) -> Unit,
+) {
     val c = DriveTheme.colors
+    val editable = uiState.uxRestrictions.settingsEditingAllowed
+    val activeFeed = uiState.activeCameraFeed
+    var showAddRtspForm by remember { mutableStateOf(false) }
+    var rtspLabel by remember { mutableStateOf("") }
+    var rtspUrl by remember { mutableStateOf("") }
+    var rtspIsReverse by remember { mutableStateOf(true) }
+
+    LaunchedEffect(editable) {
+        if (!editable) showAddRtspForm = false
+    }
+
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Top camera control bar: source chips, guidelines toggle, Refresh Cameras, + RTSP
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            uiState.cameraFeeds.forEach { feed ->
+                val isSelected = feed.id == activeFeed?.id
+                val chipLabel = if (feed.isReverseCamera) {
+                    "${feed.label} · ${stringResource(R.string.camera_reverse_badge)}"
+                } else {
+                    feed.label
+                }
+                DriveButton(
+                    text = chipLabel,
+                    glyph = DriveGlyph.CAMERA,
+                    style = if (isSelected) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
+                    onClick = { onEvent(DashboardEvent.SelectCameraFeed(feed.id)) },
+                )
+            }
+
+            if (activeFeed != null) {
+                DriveButton(
+                    text = if (activeFeed.showGuidelines) {
+                        stringResource(R.string.camera_guidelines_on)
+                    } else {
+                        stringResource(R.string.camera_guidelines_off)
+                    },
+                    glyph = DriveGlyph.LAYOUT,
+                    style = if (activeFeed.showGuidelines) DriveButtonStyle.PRIMARY else DriveButtonStyle.GHOST,
+                    onClick = { onEvent(DashboardEvent.ToggleCameraGuidelines) },
+                )
+            }
+
+            DriveButton(
+                text = stringResource(R.string.camera_refresh),
+                glyph = DriveGlyph.RESET,
+                style = DriveButtonStyle.GHOST,
+                onClick = { onEvent(DashboardEvent.RefreshCameras) },
+            )
+
+            DriveButton(
+                text = stringResource(R.string.camera_add_rtsp),
+                glyph = DriveGlyph.PLUS,
+                style = DriveButtonStyle.SECONDARY,
+                enabled = editable,
+                onClick = { showAddRtspForm = !showAddRtspForm },
+            )
+
+            if (editable && activeFeed != null && activeFeed.type == CameraFeedType.IP_RTSP) {
+                DriveButton(
+                    text = stringResource(R.string.camera_remove_feed),
+                    glyph = DriveGlyph.CLOSE,
+                    style = DriveButtonStyle.DANGER,
+                    onClick = { onEvent(DashboardEvent.RemoveRtspCamera(activeFeed.id)) },
+                )
+            }
+        }
+
+        if (!editable) {
+            LockoutNotice(stringResource(R.string.lockout_rtsp_park))
+        }
+
+        // Inline RTSP camera configuration form (parked only)
+        if (showAddRtspForm && editable) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(DriveTheme.dimens.buttonShape)
+                    .background(c.activePill)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = rtspLabel,
+                        onValueChange = { rtspLabel = it },
+                        placeholder = { Text(stringResource(R.string.camera_rtsp_label_placeholder), color = c.textMuted) },
+                        singleLine = true,
+                        colors = driveTextFieldColors(),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = rtspUrl,
+                        onValueChange = { rtspUrl = it },
+                        placeholder = { Text(stringResource(R.string.camera_rtsp_url_placeholder), color = c.textMuted) },
+                        singleLine = true,
+                        colors = driveTextFieldColors(),
+                        modifier = Modifier.weight(1.5f),
+                    )
+                }
+                DriveSwitchRow(
+                    label = stringResource(R.string.camera_rtsp_is_reverse),
+                    checked = rtspIsReverse,
+                    enabled = editable,
+                    onCheckedChange = { rtspIsReverse = it },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DriveButton(
+                        text = stringResource(R.string.camera_rtsp_save),
+                        glyph = DriveGlyph.CHECK,
+                        style = DriveButtonStyle.PRIMARY,
+                        enabled = rtspUrl.isNotBlank(),
+                        onClick = {
+                            onEvent(
+                                DashboardEvent.AddRtspCamera(
+                                    label = rtspLabel.ifBlank { "IP Camera" },
+                                    rtspUrl = rtspUrl,
+                                    isReverseCamera = rtspIsReverse,
+                                ),
+                            )
+                            rtspLabel = ""
+                            rtspUrl = ""
+                            showAddRtspForm = false
+                        },
+                    )
+                    DriveButton(
+                        text = stringResource(R.string.camera_rtsp_cancel),
+                        style = DriveButtonStyle.GHOST,
+                        onClick = { showAddRtspForm = false },
+                    )
+                }
+            }
+        }
+
+        // Full-bleed live camera viewer inside the glass container
         Box(
             modifier = Modifier
-                .size(88.dp)
-                .clip(CircleShape)
-                .background(c.activePill),
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(c.mapBackground),
             contentAlignment = Alignment.Center,
         ) {
-            DriveIcon(DriveGlyph.CAMERA, contentDescription = null, tint = c.textSecondary, size = 40.dp)
+            if (activeFeed != null) {
+                DriveCameraPreview(
+                    feed = activeFeed,
+                    feedState = uiState.cameraFeedState,
+                    onStateChanged = { nextState ->
+                        onEvent(DashboardEvent.ReportCameraStreamState(nextState))
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                // Live camera status pill overlay
+                val (statusText, statusColor) = when (val st = uiState.cameraFeedState) {
+                    CameraFeedState.Idle -> activeFeed.label to c.textSecondary
+                    CameraFeedState.Connecting -> stringResource(R.string.camera_state_connecting) to c.accent
+                    is CameraFeedState.Streaming -> {
+                        val label = if (st.width > 0 && st.height > 0) {
+                            stringResource(R.string.camera_state_streaming, st.width, st.height)
+                        } else {
+                            stringResource(R.string.camera_state_streaming_simple)
+                        }
+                        label to c.success
+                    }
+                    is CameraFeedState.LockedWhileMoving -> st.reason.ifBlank {
+                        stringResource(R.string.camera_state_locked)
+                    } to c.warning
+                    is CameraFeedState.Unavailable -> st.reason.ifBlank {
+                        stringResource(R.string.camera_state_unavailable)
+                    } to c.warning
+                }
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(14.dp)
+                        .glassSurface(CircleShape)
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AccentDot(color = statusColor, size = 8.dp)
+                    Text(statusText, style = DriveTheme.typography.labelSmall, color = c.textPrimary, maxLines = 1)
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(76.dp)
+                            .clip(CircleShape)
+                            .background(c.activePill),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DriveIcon(DriveGlyph.CAMERA, contentDescription = null, tint = c.textSecondary, size = 36.dp)
+                    }
+                    Text(stringResource(R.string.camera_no_feed_title), style = DriveTheme.typography.title, color = c.textPrimary)
+                    Text(
+                        stringResource(R.string.camera_no_feed_body),
+                        style = DriveTheme.typography.body,
+                        color = c.textSecondary,
+                    )
+                }
+            }
         }
-        Text("No camera feed connected", style = DriveTheme.typography.title, color = c.textPrimary)
-        Text(
-            "USB UVC reverse camera and IP/RTSP dashcam viewer are wired as Phase-2 hardware hooks. Connect a supported UVC capture adapter or configure an RTSP stream once Phase-2 camera drivers are enabled.",
-            style = DriveTheme.typography.body,
-            color = c.textSecondary,
-        )
-        StatusCard(
-            title = "Reverse & Dashcam Interface Status",
-            body = "Feed state: Unavailable (Phase 2 — USB UVC / IP RTSP hook). No simulated or placeholder video is rendered.",
-            accent = c.textMuted,
-        )
     }
 }
 
@@ -844,7 +1163,7 @@ private fun AppsOverlayContent(
     val c = DriveTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (!uiState.uxRestrictions.settingsEditingAllowed) {
-            LockoutNotice("App list is limited while moving to reduce driver distraction.")
+            LockoutNotice(stringResource(R.string.lockout_apps_limited))
         }
         val visibleApps = installedApps.take(uiState.uxRestrictions.maxListItems)
         if (visibleApps.isEmpty()) {
@@ -934,12 +1253,12 @@ private fun SettingsOverlayContent(
 
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         if (!editable) {
-            LockoutNotice("Settings and customization are locked while moving. Park the vehicle to edit.")
+            LockoutNotice(stringResource(R.string.lockout_settings_park))
         }
 
         // Customize Dashboard Layout CTA
         DriveButton(
-            text = "Customize Dashboard Layout (${layoutInfo.mode.displayName()})",
+            text = stringResource(R.string.settings_customize_layout, layoutInfo.mode.displayName()),
             glyph = DriveGlyph.LAYOUT,
             style = DriveButtonStyle.PRIMARY,
             enabled = editable,
@@ -947,8 +1266,13 @@ private fun SettingsOverlayContent(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        // Mode B Projection Launcher
+        ProjectionLaunchSection(onEvent = onEvent)
+
+        HairlineDivider()
+
         // Live-Preview Theme Engine
-        SectionHeader("Live-Preview Theme Engine")
+        SectionHeader(stringResource(R.string.settings_theme_engine))
 
         Text("Accent Color", style = DriveTheme.typography.labelLarge, color = c.textPrimary)
         FlowRow(
@@ -1216,6 +1540,217 @@ private fun SettingsOverlayContent(
                 enabled = editable,
                 onClick = { onRequestImportProfiles(ImportMode.REPLACE) },
             )
+        }
+
+        HairlineDivider()
+
+        // Smart Notification Priority Filter
+        NotificationFilterControls(
+            uiState = uiState,
+            editable = editable,
+            onEvent = onEvent,
+        )
+
+        HairlineDivider()
+
+        // Voice Assistant & Parked Quick-Command Test Chips
+        VoiceAssistantSettingsSection(
+            editable = editable,
+            onEvent = onEvent,
+        )
+
+        HairlineDivider()
+
+        // Third-Party Widgets & Parked AppWidgets
+        ExternalWidgetsSettingsSection(
+            uiState = uiState,
+            editable = editable,
+            onEvent = onEvent,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProjectionLaunchSection(
+    onEvent: (DashboardEvent) -> Unit,
+) {
+    val c = DriveTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(stringResource(R.string.projection_section_title))
+        Text(
+            text = stringResource(R.string.projection_section_hint),
+            style = DriveTheme.typography.labelSmall,
+            color = c.textMuted,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            DriveButton(
+                text = stringResource(R.string.projection_launch_source),
+                glyph = DriveGlyph.LAYOUT,
+                style = DriveButtonStyle.PRIMARY,
+                onClick = { onEvent(DashboardEvent.OpenProjection(ProjectionOverlayMode.SOURCE)) },
+            )
+            DriveButton(
+                text = stringResource(R.string.projection_launch_receiver),
+                glyph = DriveGlyph.VEHICLE,
+                style = DriveButtonStyle.SECONDARY,
+                onClick = { onEvent(DashboardEvent.OpenProjection(ProjectionOverlayMode.RECEIVER)) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VoiceAssistantSettingsSection(
+    editable: Boolean,
+    onEvent: (DashboardEvent) -> Unit,
+) {
+    val c = DriveTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            text = stringResource(R.string.voice_section_title),
+            trailing = {
+                DriveButton(
+                    text = stringResource(R.string.voice_trigger_desc),
+                    glyph = DriveGlyph.MIC,
+                    style = DriveButtonStyle.SECONDARY,
+                    onClick = { onEvent(DashboardEvent.TriggerVoice) },
+                )
+            },
+        )
+        if (editable) {
+            Text(
+                text = stringResource(R.string.voice_test_hint),
+                style = DriveTheme.typography.labelSmall,
+                color = c.textMuted,
+            )
+            val cmdHome = stringResource(R.string.voice_cmd_navigate_home)
+            val cmdPlay = stringResource(R.string.voice_cmd_play)
+            val cmdRead = stringResource(R.string.voice_cmd_read_last_message)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                listOf(cmdHome, cmdPlay, cmdRead).forEach { cmd ->
+                    DriveButton(
+                        text = cmd,
+                        glyph = DriveGlyph.MIC,
+                        style = DriveButtonStyle.GHOST,
+                        onClick = { onEvent(DashboardEvent.SubmitVoiceTranscript(cmd)) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExternalWidgetsSettingsSection(
+    uiState: DashboardUiState,
+    editable: Boolean,
+    onEvent: (DashboardEvent) -> Unit,
+) {
+    val c = DriveTheme.colors
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(
+            text = stringResource(R.string.widgets_section_title),
+            trailing = {
+                DriveButton(
+                    text = stringResource(R.string.widgets_refresh_plugins),
+                    glyph = DriveGlyph.RESET,
+                    style = DriveButtonStyle.GHOST,
+                    onClick = { onEvent(DashboardEvent.RefreshExternalWidgets) },
+                )
+            },
+        )
+
+        val plugins = uiState.visibleExternalWidgets
+        if (plugins.isEmpty()) {
+            Text(
+                text = stringResource(R.string.widgets_no_plugins),
+                style = DriveTheme.typography.label,
+                color = c.textMuted,
+            )
+        } else {
+            plugins.forEach { card ->
+                val badgeColor = if (card.drivingSafe) c.success else c.warning
+                val badgeLabel = if (card.drivingSafe) {
+                    stringResource(R.string.widgets_badge_driving_safe)
+                } else {
+                    stringResource(R.string.widgets_badge_parked_only)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(DriveTheme.dimens.buttonShape)
+                        .background(c.activePill)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(card.title, style = DriveTheme.typography.labelLarge, color = c.textPrimary, maxLines = 1)
+                        Text(
+                            text = if (card.subtitle.isNotBlank()) "${card.primaryValue} · ${card.subtitle}" else card.primaryValue,
+                            style = DriveTheme.typography.labelSmall,
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(badgeColor.copy(alpha = 0.18f))
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(badgeLabel, style = DriveTheme.typography.labelSmall, color = badgeColor, maxLines = 1)
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.widgets_parked_appwidgets_title),
+            style = DriveTheme.typography.labelLarge,
+            color = c.textPrimary,
+        )
+        if (!editable) {
+            LockoutNotice(stringResource(R.string.lockout_appwidgets_park))
+        } else if (uiState.visibleHostedAppWidgets.isEmpty()) {
+            Text(
+                text = stringResource(R.string.widgets_no_appwidgets),
+                style = DriveTheme.typography.label,
+                color = c.textMuted,
+            )
+        } else {
+            uiState.visibleHostedAppWidgets.forEach { hosted ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(DriveTheme.dimens.buttonShape)
+                        .background(c.activePill)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(hosted.label, style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+                        Text(hosted.packageName, style = DriveTheme.typography.labelSmall, color = c.textMuted)
+                    }
+                    DriveButton(
+                        text = stringResource(R.string.widgets_remove_widget),
+                        glyph = DriveGlyph.CLOSE,
+                        style = DriveButtonStyle.DANGER,
+                        onClick = { onEvent(DashboardEvent.RemoveAppWidget(hosted.appWidgetId)) },
+                    )
+                }
+            }
         }
     }
 }

@@ -5,14 +5,20 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.driveos.core.model.AmbientRepository
+import com.driveos.core.model.CameraFeedConfig
+import com.driveos.core.model.CameraFeedState
+import com.driveos.core.model.CameraRepository
 import com.driveos.core.model.CommsRepository
 import com.driveos.core.model.Destination
 import com.driveos.core.model.DestinationRepository
 import com.driveos.core.model.DockDestination
 import com.driveos.core.model.DriveClock
 import com.driveos.core.model.DrivingStateRepository
+import com.driveos.core.model.ExternalWidgetCard
+import com.driveos.core.model.ExternalWidgetRepository
 import com.driveos.core.model.FavoriteContact
 import com.driveos.core.model.HandoffResult
+import com.driveos.core.model.HostedAppWidget
 import com.driveos.core.model.ImportMode
 import com.driveos.core.model.MediaArtworkProvider
 import com.driveos.core.model.MediaCommand
@@ -20,6 +26,8 @@ import com.driveos.core.model.MediaRepository
 import com.driveos.core.model.NavApp
 import com.driveos.core.model.NavigationHandoff
 import com.driveos.core.model.NavigationRepository
+import com.driveos.core.model.NotificationFilterPolicy
+import com.driveos.core.model.NotificationPriorityFilter
 import com.driveos.core.model.ObdReading
 import com.driveos.core.model.ObdRepository
 import com.driveos.core.model.OverspeedMonitor
@@ -60,6 +68,9 @@ class DashboardViewModel @Inject constructor(
     private val mediaRepository: MediaRepository,
     private val mediaArtworkProvider: MediaArtworkProvider,
     private val commsRepository: CommsRepository,
+    private val notificationPriorityFilter: NotificationPriorityFilter,
+    private val cameraRepository: CameraRepository,
+    private val externalWidgetRepository: ExternalWidgetRepository,
     private val settingsRepository: SettingsRepository,
     private val profileRepository: ProfileRepository,
     private val destinationRepository: DestinationRepository,
@@ -73,6 +84,8 @@ class DashboardViewModel @Inject constructor(
 
     private val overlayState = MutableStateFlow(DashboardOverlayState())
     private val artworkFlow = MutableStateFlow<ImageBitmap?>(null)
+    private var previousOverlayBeforeReverse: DockDestination? = null
+    private var reverseOverlayActive: Boolean = false
 
     private val clockTicks: Flow<Pair<Long, Long>> = flow {
         while (true) {
@@ -112,6 +125,7 @@ class DashboardViewModel @Inject constructor(
             commsRepository.messages,
             commsRepository.callState,
             commsRepository.access,
+            notificationPriorityFilter.policy,
             ::CommsBundle,
         ),
         ::Pair,
@@ -133,13 +147,30 @@ class DashboardViewModel @Inject constructor(
         SettingsBundle(app, active, profiles, profSettings)
     }
 
+    private val phase2HardwareBundle = combine(
+        combine(
+            cameraRepository.availableFeeds,
+            cameraRepository.activeFeed,
+            cameraRepository.feedState,
+            cameraRepository.reverseAutoTriggered,
+            ::CameraBundle,
+        ),
+        combine(
+            externalWidgetRepository.pluginCards,
+            externalWidgetRepository.hostedAppWidgets,
+            ::WidgetsBundle,
+        ),
+        ::Pair,
+    )
+
     private val systemBundle = combine(
         combine(performanceMonitor.thermal, performanceMonitor.policy, ambientRepository.state, ::Triple),
         combine(drivingStateRepository.drivingState, drivingStateRepository.uxRestrictions, voiceAssistant.state, ::Triple),
         clockTicks,
         overlayState,
-    ) { (thermal, policy, ambient), (driving, ux, voice), (nowMs, elapsedMs), overlay ->
-        SystemBundle(thermal, policy, ambient, driving, ux, voice, nowMs, elapsedMs, overlay)
+        phase2HardwareBundle,
+    ) { (thermal, policy, ambient), (driving, ux, voice), (nowMs, elapsedMs), overlay, (camera, widgets) ->
+        SystemBundle(thermal, policy, ambient, driving, ux, voice, nowMs, elapsedMs, overlay, camera, widgets)
     }
 
     val uiState: StateFlow<DashboardUiState> = combine(
@@ -149,6 +180,12 @@ class DashboardViewModel @Inject constructor(
         settingsBundle,
         systemBundle,
     ) { v, n, (m, c), s, sys ->
+        val favoriteNames = c.favorites.map { it.name }.toSet()
+        val prioritized = notificationPriorityFilter.rank(
+            notifications = c.messages,
+            favoriteNames = favoriteNames,
+            drivingState = sys.drivingState,
+        )
         DashboardUiState(
             vehicle = v.vehicle,
             locationAvailability = v.locationAvailability,
@@ -168,8 +205,16 @@ class DashboardViewModel @Inject constructor(
             mediaArtwork = m.artwork,
             favoriteContacts = c.favorites,
             messages = c.messages,
+            prioritizedMessages = prioritized,
+            notificationFilterPolicy = c.filterPolicy,
             callState = c.callState,
             commsAccess = c.access,
+            cameraFeeds = sys.camera.feeds,
+            activeCameraFeed = sys.camera.activeFeed,
+            cameraFeedState = sys.camera.feedState,
+            cameraReverseAutoTriggered = sys.camera.reverseAutoTriggered,
+            externalWidgets = sys.widgets.pluginCards,
+            hostedAppWidgets = sys.widgets.hostedAppWidgets,
             appSettings = s.appSettings,
             activeProfile = s.activeProfile,
             profiles = s.profiles,
@@ -204,6 +249,7 @@ class DashboardViewModel @Inject constructor(
         refreshInstalledNavApps()
         observeMediaArtwork()
         observeVehicleInputActions()
+        observeReverseCameraTrigger()
     }
 
     private fun refreshInstalledNavApps() {
@@ -231,6 +277,39 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    private fun observeReverseCameraTrigger() {
+        viewModelScope.launch {
+            cameraRepository.reverseAutoTriggered
+                .collect { triggered ->
+                    if (triggered) {
+                        if (!reverseOverlayActive) {
+                            val current = overlayState.value.activeDockOverlay
+                            previousOverlayBeforeReverse = if (current == DockDestination.CAMERA) null else current
+                            reverseOverlayActive = true
+                        }
+                        overlayState.update {
+                            it.copy(
+                                activeDockOverlay = DockDestination.CAMERA,
+                                isCustomizingLayout = false,
+                                activeProjectionMode = null,
+                            )
+                        }
+                    } else if (reverseOverlayActive) {
+                        reverseOverlayActive = false
+                        val restore = previousOverlayBeforeReverse
+                        previousOverlayBeforeReverse = null
+                        overlayState.update { cur ->
+                            if (cur.activeDockOverlay == DockDestination.CAMERA) {
+                                cur.copy(activeDockOverlay = restore)
+                            } else {
+                                cur
+                            }
+                        }
+                    }
+                }
+        }
+    }
+
     private fun observeVehicleInputActions() {
         viewModelScope.launch {
             vehicleInputDispatcher.actions.collect { action ->
@@ -250,6 +329,7 @@ class DashboardViewModel @Inject constructor(
                     VehicleInputAction.Back -> {
                         overlayState.update { cur ->
                             when {
+                                cur.activeProjectionMode != null -> cur.copy(activeProjectionMode = null)
                                 cur.isCustomizingLayout -> cur.copy(isCustomizingLayout = false)
                                 cur.activeDockOverlay != null -> cur.copy(activeDockOverlay = null)
                                 else -> cur
@@ -266,6 +346,8 @@ class DashboardViewModel @Inject constructor(
         mediaRepository.refreshAccess()
         commsRepository.refreshAccess()
         vehicleRepository.onPermissionsChanged()
+        cameraRepository.refreshCameras()
+        externalWidgetRepository.refreshPlugins()
         refreshInstalledNavApps()
     }
 
@@ -274,8 +356,12 @@ class DashboardViewModel @Inject constructor(
     fun onEvent(event: DashboardEvent) {
         when (event) {
             is DashboardEvent.SelectDock -> handleSelectDock(event.destination)
-            DashboardEvent.CloseOverlay -> overlayState.update {
-                it.copy(activeDockOverlay = null, isCustomizingLayout = false)
+            DashboardEvent.CloseOverlay -> {
+                reverseOverlayActive = false
+                previousOverlayBeforeReverse = null
+                overlayState.update {
+                    it.copy(activeDockOverlay = null, isCustomizingLayout = false)
+                }
             }
             DashboardEvent.TriggerVoice -> viewModelScope.launch {
                 val triggered = voiceAssistant.trigger()
@@ -283,6 +369,15 @@ class DashboardViewModel @Inject constructor(
                     showBanner("Voice assistant unavailable on this device")
                 }
             }
+            is DashboardEvent.SubmitVoiceTranscript -> viewModelScope.launch {
+                val transcript = event.transcript.trim()
+                if (transcript.isEmpty()) return@launch
+                val outcome = voiceAssistant.submitTranscript(transcript)
+                if (outcome != null && !outcome.succeeded) {
+                    showBanner(outcome.spokenResponse)
+                }
+            }
+            DashboardEvent.StopVoiceListening -> voiceAssistant.stopListening()
             DashboardEvent.DismissBanner -> overlayState.update { it.copy(bannerMessage = null) }
 
             DashboardEvent.OpenSearch -> overlayState.update {
@@ -354,6 +449,10 @@ class DashboardViewModel @Inject constructor(
                     if (!sent) showBanner("Quick reply not supported by this notification")
                 }
             }
+            is DashboardEvent.UpdateNotificationFilterPolicy -> {
+                if (!requireSettingsUnlocked()) return
+                notificationPriorityFilter.updatePolicy(event.transform)
+            }
 
             DashboardEvent.RefreshObdDevices -> viewModelScope.launch {
                 val devices = runCatching { obdRepository.availableDevices() }.getOrDefault(emptyList())
@@ -365,6 +464,50 @@ class DashboardViewModel @Inject constructor(
             }
             DashboardEvent.DisconnectObd -> viewModelScope.launch {
                 obdRepository.disconnect()
+            }
+
+            is DashboardEvent.SelectCameraFeed -> cameraRepository.selectFeed(event.feedId)
+            is DashboardEvent.AddRtspCamera -> {
+                if (!requireSettingsUnlocked()) return
+                val result = cameraRepository.addOrUpdateRtspFeed(
+                    label = event.label.trim(),
+                    rtspUrl = event.rtspUrl.trim(),
+                    isReverseCamera = event.isReverseCamera,
+                )
+                result.onSuccess { feed ->
+                    cameraRepository.selectFeed(feed.id)
+                    showBanner("Added camera ${feed.label}")
+                }.onFailure { err ->
+                    showBanner(err.message ?: "Invalid RTSP stream URL")
+                }
+            }
+            is DashboardEvent.RemoveRtspCamera -> {
+                if (!requireSettingsUnlocked()) return
+                cameraRepository.removeRtspFeed(event.feedId)
+            }
+            DashboardEvent.ToggleCameraGuidelines -> cameraRepository.toggleGuidelines()
+            DashboardEvent.RefreshCameras -> cameraRepository.refreshCameras()
+            is DashboardEvent.ReportCameraStreamState -> cameraRepository.reportStreamState(event.state)
+
+            is DashboardEvent.OpenProjection -> overlayState.update {
+                it.copy(
+                    activeProjectionMode = event.mode,
+                    activeDockOverlay = null,
+                    isCustomizingLayout = false,
+                )
+            }
+            DashboardEvent.CloseProjection -> overlayState.update {
+                it.copy(activeProjectionMode = null)
+            }
+
+            DashboardEvent.RefreshExternalWidgets -> externalWidgetRepository.refreshPlugins()
+            is DashboardEvent.RegisterAppWidget -> {
+                if (!requireSettingsUnlocked()) return
+                externalWidgetRepository.registerAppWidget(event.widget)
+            }
+            is DashboardEvent.RemoveAppWidget -> {
+                if (!requireSettingsUnlocked()) return
+                externalWidgetRepository.removeAppWidget(event.appWidgetId)
             }
 
             is DashboardEvent.UpdateTheme -> {
@@ -463,14 +606,26 @@ class DashboardViewModel @Inject constructor(
     private fun handleSelectDock(destination: DockDestination) {
         val current = overlayState.value.activeDockOverlay
         val next = if (current == destination) null else destination
+        if (next != DockDestination.CAMERA) {
+            reverseOverlayActive = false
+            previousOverlayBeforeReverse = null
+        }
         overlayState.update {
-            it.copy(activeDockOverlay = next, isCustomizingLayout = false)
+            it.copy(
+                activeDockOverlay = next,
+                isCustomizingLayout = false,
+                activeProjectionMode = null,
+            )
         }
         viewModelScope.launch {
             settingsRepository.updateAppSettings { it.copy(lastDockDestination = destination) }
             if (next == DockDestination.VEHICLE) {
                 val devices = runCatching { obdRepository.availableDevices() }.getOrDefault(emptyList())
                 overlayState.update { it.copy(availableObdDevices = devices) }
+            } else if (next == DockDestination.CAMERA) {
+                cameraRepository.refreshCameras()
+            } else if (next == DockDestination.SETTINGS) {
+                externalWidgetRepository.refreshPlugins()
             }
         }
     }
@@ -573,6 +728,19 @@ private data class CommsBundle(
     val messages: List<com.driveos.core.model.MessageNotification>,
     val callState: com.driveos.core.model.CallState,
     val access: com.driveos.core.model.CommsAccess,
+    val filterPolicy: NotificationFilterPolicy,
+)
+
+private data class CameraBundle(
+    val feeds: List<CameraFeedConfig>,
+    val activeFeed: CameraFeedConfig?,
+    val feedState: CameraFeedState,
+    val reverseAutoTriggered: Boolean,
+)
+
+private data class WidgetsBundle(
+    val pluginCards: List<ExternalWidgetCard>,
+    val hostedAppWidgets: List<HostedAppWidget>,
 )
 
 private data class ProfileSettingsBundle(
@@ -600,4 +768,6 @@ private data class SystemBundle(
     val nowEpochMs: Long,
     val elapsedRealtimeMs: Long,
     val overlay: DashboardOverlayState,
+    val camera: CameraBundle,
+    val widgets: WidgetsBundle,
 )

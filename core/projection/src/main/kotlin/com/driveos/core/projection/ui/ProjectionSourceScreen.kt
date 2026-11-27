@@ -65,10 +65,12 @@ fun ProjectionSourceScreen(
     val peers by controller.discoveredPeers.collectAsState()
     val selectedPeer by controller.selectedPeer.collectAsState()
     val latencyEstimate by controller.latencyEstimate.collectAsState()
+    val pairingPin by controller.pairingPin.collectAsState()
 
     var selectedTransport by remember { mutableStateOf(ProjectionTransport.TCP_WIFI) }
     var manualHost by remember { mutableStateOf("") }
     var manualPort by remember { mutableStateOf(ProjectionPorts.TCP_SINK.toString()) }
+    var pinInput by remember(pairingPin) { mutableStateOf(pairingPin.orEmpty()) }
     val scope = rememberCoroutineScope()
 
     DisposableEffect(selectedTransport) {
@@ -181,6 +183,52 @@ fun ProjectionSourceScreen(
                 modifier = Modifier.fillMaxWidth(),
                 latencyLabel = "Encode",
             )
+        }
+
+        // Optional AES-256-GCM link encryption (6-digit pairing PIN)
+        GlassPanel(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SectionHeader("Link Encryption (Optional)")
+                    if (pairingPin != null) {
+                        DriveText(
+                            text = "AES-256-GCM",
+                            style = typography.labelSmall,
+                            color = colors.success,
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { raw ->
+                        val digits = raw.filter(Char::isDigit).take(6)
+                        pinInput = digits
+                        controller.setPairingPin(digits.takeIf { it.length == 6 })
+                    },
+                    label = { Text("6-Digit Pairing PIN") },
+                    placeholder = { Text("Leave blank for unencrypted LAN") },
+                    singleLine = true,
+                    enabled = !isActive,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DriveText(
+                    text = when {
+                        pairingPin != null -> "Authenticated AES-256-GCM active for PIN $pairingPin."
+                        pinInput.isNotEmpty() -> "Enter all 6 digits shown on the head unit."
+                        else -> "Optional: enter the 6-digit PIN from the receiver to encrypt the link."
+                    },
+                    style = typography.labelSmall,
+                    color = if (pairingPin != null) colors.success else colors.textMuted,
+                    maxLines = 2,
+                )
+            }
         }
 
         // Capture mode picker (B1 vs B2)

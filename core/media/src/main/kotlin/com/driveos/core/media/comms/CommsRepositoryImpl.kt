@@ -24,8 +24,10 @@ import com.driveos.core.model.CommsRepository
 import com.driveos.core.model.Dispatcher
 import com.driveos.core.model.DriveClock
 import com.driveos.core.model.DriveDispatchers
+import com.driveos.core.model.DrivingStateRepository
 import com.driveos.core.model.FavoriteContact
 import com.driveos.core.model.MessageNotification
+import com.driveos.core.model.NotificationPriorityFilter
 import com.driveos.core.model.ProfileRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,7 +56,8 @@ import kotlinx.coroutines.withContext
 /**
  * [CommsRepository] combining:
  * - Active profile's favorites + optional starred system contacts (`READ_CONTACTS`).
- * - Distraction-safe messaging notifications from [NotificationListenerBridge] via [MessageExtractor] (in-memory only).
+ * - Distraction-safe messaging notifications from [NotificationListenerBridge] via [MessageExtractor]
+ *   and [NotificationPriorityFilter] (in-memory only, ranked with favorites visible while driving).
  * - Call state from [TelephonyManager] (when available and permitted) merged with ongoing call notifications via
  *   [CallStateResolver].
  * - `ACTION_CALL` when `CALL_PHONE` is granted, falling back to `ACTION_DIAL` (A-028, COMPLIANCE §5).
@@ -64,6 +68,8 @@ class CommsRepositoryImpl @Inject constructor(
     private val profileRepository: ProfileRepository,
     private val accessChecker: NotificationAccessChecker,
     private val bridge: NotificationListenerBridge,
+    private val priorityFilter: NotificationPriorityFilter,
+    private val drivingStateRepository: DrivingStateRepository,
     private val clock: DriveClock,
     @ApplicationScope private val appScope: CoroutineScope,
     @Dispatcher(DriveDispatchers.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -90,11 +96,6 @@ class CommsRepositoryImpl @Inject constructor(
         .map { sbns -> rawFactory.fromAll(sbns) }
         .stateIn(appScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-    override val messages: StateFlow<List<MessageNotification>> = rawNotifications
-        .map { raws -> extractor.extractAll(raws) }
-        .distinctUntilChanged()
-        .stateIn(appScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
-
     private val starredContacts: Flow<List<FavoriteContact>> = access
         .map { it.contactsGranted }
         .distinctUntilChanged()
@@ -112,6 +113,19 @@ class CommsRepositoryImpl @Inject constructor(
     ) { profileFavs, starred ->
         FavoriteContacts.merge(profileFavs, starred)
     }.distinctUntilChanged()
+
+    override val messages: StateFlow<List<MessageNotification>> = combine(
+        rawNotifications.map { raws -> extractor.extractAll(raws) }.distinctUntilChanged(),
+        favorites.map { list -> list.map { it.name }.toSet() }.onStart { emit(emptySet()) },
+        drivingStateRepository.drivingState,
+        priorityFilter.policy,
+    ) { extracted, favoriteNames, drivingState, _ ->
+        priorityFilter.rank(extracted, favoriteNames, drivingState)
+            .filterNot { it.suppressed }
+            .map { it.notification }
+    }
+        .distinctUntilChanged()
+        .stateIn(appScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
     private val telephonyState: Flow<TelephonySample?> = access
         .map { it.phoneStateGranted }
