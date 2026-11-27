@@ -1,0 +1,136 @@
+name: Build & Auto-Release APKs
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-release:
+    name: Build, Test & Publish Release APKs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit & Robolectric tests
+        run: ./gradlew testDebugUnitTest --console=plain
+
+      - name: Build Release, Debug & AAOS APKs
+        run: ./gradlew :app:assembleRelease :app:assembleDebug :automotive:assembleDebug --console=plain
+
+      - name: Stage APK artifacts & SHA-256 checksums
+        id: stage
+        run: |
+          mkdir -p dist
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            PREFIX="DriveOS-${TAG}"
+            IS_ROLLING="false"
+          else
+            TAG="latest"
+            PREFIX="DriveOS-latest"
+            IS_ROLLING="true"
+          fi
+
+          cp app/build/outputs/apk/release/app-release.apk "dist/${PREFIX}-release.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/${PREFIX}-debug.apk"
+          cp automotive/build/outputs/apk/debug/automotive-debug.apk "dist/${PREFIX}-automotive-debug.apk"
+
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+          SHORT_SHA="${GITHUB_SHA::7}"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "is_rolling=${IS_ROLLING}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "commit_msg=${COMMIT_MSG}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.stage.outputs.tag }}
+          IS_ROLLING: ${{ steps.stage.outputs.is_rolling }}
+          SHORT_SHA: ${{ steps.stage.outputs.short_sha }}
+          COMMIT_MSG: ${{ steps.stage.outputs.commit_msg }}
+        run: |
+          cat > release-notes.md <<EOF
+          ## DriveOS Automated Build (\`${SHORT_SHA}\`)
+
+          **Latest commit:** \`${SHORT_SHA}\` — ${COMMIT_MSG}
+
+          ### Included APKs
+          - **\`*-release.apk\` (Recommended — Phone & Android Head Unit, Modes A/C/B/D):** R8 full-mode optimized, single DEX, minSdk 26 (Android 8.0+).
+          - **\`*-debug.apk\`:** Unminified debug build for testing and ADB diagnostics.
+          - **\`*-automotive-debug.apk\`:** Dedicated Android Automotive OS (AAOS) build, minSdk 29 (Android 10+).
+          - **\`SHA256SUMS.txt\`:** SHA-256 integrity checksums for all APKs.
+
+          ### Highlights
+          - 5-mode runtime adaptive Tesla-inspired frosted-glass dashboard (Compact, Standard, Ultra-Wide, Portrait, Square + foldables)
+          - MapLibre GL dark/day custom styles + Lite MVT Canvas renderer fallback
+          - Universal media controller, smart notification priority filter & favorites quick calls
+          - ELM327 OBD-II (Bluetooth Classic SPP, BLE GATT & Wi-Fi TCP)
+          - USB UVC external Camera2 + low-latency Media3 RTSP reverse/dashcam viewer
+          - Offline EN/TR voice command grammar + Text-to-Speech feedback
+          - Mode B phone-to-head-unit projection (USB AOA / TCP / Wi-Fi Direct + AES-256-GCM 6-digit PIN encryption)
+          - Mode D Android Auto / AAOS Car App Library + real MVT map bridge & secondary cluster display
+          EOF
+
+          if [[ "${IS_ROLLING}" == "true" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -f latest "${GITHUB_SHA}"
+            git push -f origin refs/tags/latest
+
+            if gh release view latest >/dev/null 2>&1; then
+              gh release edit latest \
+                --title "DriveOS Latest (${SHORT_SHA})" \
+                --notes-file release-notes.md \
+                --latest
+              gh release upload latest dist/* --clobber
+            else
+              gh release create latest dist/* \
+                --title "DriveOS Latest (${SHORT_SHA})" \
+                --notes-file release-notes.md \
+                --latest
+            fi
+          else
+            if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
+              gh release edit "${RELEASE_TAG}" \
+                --title "DriveOS ${RELEASE_TAG}" \
+                --notes-file release-notes.md
+              gh release upload "${RELEASE_TAG}" dist/* --clobber
+            else
+              gh release create "${RELEASE_TAG}" dist/* \
+                --title "DriveOS ${RELEASE_TAG}" \
+                --notes-file release-notes.md \
+                --generate-notes
+            fi
+          fi
