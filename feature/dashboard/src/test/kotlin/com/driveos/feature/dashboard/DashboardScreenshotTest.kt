@@ -157,15 +157,24 @@ class DashboardScreenshotTest {
         state: DashboardUiState = sampleState(),
     ) {
         val layoutInfo = AdaptiveLayoutInfo.forSize(widthDp, heightDp)
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val fixtureSource = com.driveos.core.map.tiles.AssetFixtureTileSource(context)
         composeRule.setContent {
-            DashboardScreen(
-                uiState = state,
-                layoutInfo = layoutInfo,
-                onEvent = {},
-                modifier = Modifier.fillMaxSize(),
-                useLiteMapRenderer = true,
-            )
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.driveos.core.map.tiles.LocalMapTileSource provides fixtureSource,
+            ) {
+                DashboardScreen(
+                    uiState = state,
+                    layoutInfo = layoutInfo,
+                    onEvent = {},
+                    modifier = Modifier.fillMaxSize(),
+                    useLiteMapRenderer = true,
+                )
+            }
         }
+        composeRule.waitForIdle()
+        Thread.sleep(250)
+        composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/images/$name.png")
     }
 

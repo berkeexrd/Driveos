@@ -259,7 +259,17 @@ private fun Modifier.glassSurfaceInternal(
             if (hasImage) drawBackdropRegion(backdrop!!, origin)
             drawRect(if (hasImage || backdropBehind) s.fill else s.fillNoBackdrop)
         }
-        .border(s.borderWidth, s.border, shape)
+        .border(
+            width = s.borderWidth,
+            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                colors = listOf(
+                    s.border.copy(alpha = (s.border.alpha * 1.85f).coerceAtMost(0.45f)),
+                    s.border,
+                    s.border.copy(alpha = (s.border.alpha * 0.55f).coerceAtLeast(0.03f)),
+                ),
+            ),
+            shape = shape,
+        )
 }
 
 /**

@@ -34,6 +34,8 @@ data class DriveMapState(
     val followVehicle: Boolean,
     val maxFps: Int,
     val useLiteRenderer: Boolean,
+    val anchorXFraction: Float = 0.50f,
+    val anchorYFraction: Float = MapDimens.FOLLOW_ANCHOR_Y,
 )
 
 /** Map background token `#0C0F13` (PRODUCT_SPEC map bg). */

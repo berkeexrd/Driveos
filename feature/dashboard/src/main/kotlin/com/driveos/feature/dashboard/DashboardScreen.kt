@@ -120,6 +120,19 @@ fun DashboardScreen(
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
             AdaptiveTransitionContainer {
                 val lookaheadScope = this
+                val (anchorX, anchorY) = when {
+                    layoutInfo.hingeSplit || layoutInfo.composition == LayoutComposition.PORTRAIT -> {
+                        val effectiveMapShare = if (layoutInfo.mode == com.driveos.core.model.LayoutMode.SQUARE_FALLBACK && layoutInfo.heightDp <= 760f) {
+                            0.40f
+                        } else {
+                            layoutInfo.mapFraction.coerceIn(0.45f, 0.56f)
+                        }
+                        0.50f to (effectiveMapShare * 0.72f).coerceIn(0.24f, 0.40f)
+                    }
+                    layoutInfo.composition == LayoutComposition.COMPACT -> 0.62f to 0.64f
+                    layoutInfo.composition == LayoutComposition.ULTRA_WIDE -> 0.50f to 0.66f
+                    else -> 0.57f to 0.66f
+                }
                 val mapState = remember(
                     uiState.vehicle,
                     uiState.navigation,
@@ -127,6 +140,8 @@ fun DashboardScreen(
                     uiState.isNight,
                     uiState.performancePolicy.mapMaxFps,
                     useLiteMapRenderer,
+                    anchorX,
+                    anchorY,
                 ) {
                     DriveMapState(
                         vehicle = uiState.vehicle,
@@ -136,6 +151,8 @@ fun DashboardScreen(
                         followVehicle = true,
                         maxFps = uiState.performancePolicy.mapMaxFps,
                         useLiteRenderer = useLiteMapRenderer,
+                        anchorXFraction = anchorX,
+                        anchorYFraction = anchorY,
                     )
                 }
 
@@ -675,12 +692,11 @@ private fun PortraitDashboardLayout(
     lookaheadScope: LookaheadScope,
     onEvent: (DashboardEvent) -> Unit,
 ) {
-    val d = DriveTheme.dimens
-    val mapShare = layoutInfo.mapFraction.coerceIn(0.35f, 0.65f)
+    val isShortSquare = layoutInfo.mode == com.driveos.core.model.LayoutMode.SQUARE_FALLBACK && layoutInfo.heightDp <= 760f
     val hingeGap = if (layoutInfo.hingeSplit && layoutInfo.hinge != null) {
         (layoutInfo.hinge!!.hingeEndDp - layoutInfo.hinge!!.hingeStartDp).coerceAtLeast(12f).dp
     } else {
-        12.dp
+        10.dp
     }
 
     Column(
@@ -694,11 +710,11 @@ private fun PortraitDashboardLayout(
                 }
             },
     ) {
-        // Top Map Zone (~55–60% height in portrait; 50% in large square; above hinge in tabletop)
+        // Top Map Zone (takes all remaining vertical height cleanly above the bottom sheet)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(mapShare),
+                .weight(1f),
         ) {
             Column(
                 modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
@@ -752,41 +768,31 @@ private fun PortraitDashboardLayout(
 
         Spacer(Modifier.height(hingeGap))
 
-        // Bottom Sheet Zone: stacked glass info + mini media player + bottom dock
+        // Bottom Sheet Zone: natural height so Info Card + Mini Player + Dock never clip on any phone/square height
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f - mapShare),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                key("info_panel") {
-                    DashboardInfoPanel(
+            key("info_panel") {
+                DashboardInfoPanel(
+                    uiState = uiState,
+                    compact = true,
+                    horizontalSummary = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .adaptiveAnimateBounds(lookaheadScope),
+                )
+            }
+            if (arrangement.isVisible(DashboardWidget.MEDIA_PLAYER) && !isShortSquare) {
+                key("mini_player") {
+                    DashboardMiniPlayer(
                         uiState = uiState,
-                        compact = true,
-                        horizontalSummary = true,
+                        onEvent = onEvent,
+                        showNextButton = layoutInfo.widthDp >= 520f,
                         modifier = Modifier
                             .fillMaxWidth()
                             .adaptiveAnimateBounds(lookaheadScope),
                     )
-                }
-                if (arrangement.isVisible(DashboardWidget.MEDIA_PLAYER)) {
-                    key("mini_player") {
-                        DashboardMiniPlayer(
-                            uiState = uiState,
-                            onEvent = onEvent,
-                            showNextButton = layoutInfo.widthDp >= 520f,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .adaptiveAnimateBounds(lookaheadScope),
-                        )
-                    }
                 }
             }
 
@@ -1497,6 +1503,8 @@ private fun AdaptiveDock(
         )
     }
 
+    val effectiveSelected = selected ?: DockDestination.NAVIGATION
+
     if (isTiny) {
         Row(
             modifier = modifier,
@@ -1504,7 +1512,7 @@ private fun AdaptiveDock(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Dock(
-                selected = selected,
+                selected = effectiveSelected,
                 onSelect = onSelect,
                 destinations = if (showOverflow) secondaryTiny else primaryTiny,
                 showLabels = false,
@@ -1524,11 +1532,13 @@ private fun AdaptiveDock(
         }
     } else if (availableWidthDp < 580f) {
         Box(
-            modifier = modifier.horizontalScroll(rememberScrollState()),
+            modifier = modifier
+                .clip(DriveTheme.dimens.dockShape)
+                .horizontalScroll(rememberScrollState()),
             contentAlignment = Alignment.Center,
         ) {
             Dock(
-                selected = selected,
+                selected = effectiveSelected,
                 onSelect = onSelect,
                 showLabels = false,
                 onLongPress = onLongPress,
@@ -1536,7 +1546,7 @@ private fun AdaptiveDock(
         }
     } else {
         Dock(
-            selected = selected,
+            selected = effectiveSelected,
             onSelect = onSelect,
             showLabels = showLabels,
             onLongPress = onLongPress,

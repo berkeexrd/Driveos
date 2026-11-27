@@ -117,6 +117,13 @@ fun Dock(
                         modifier = Modifier.padding(top = 4.dp).widthIn(max = d.dockTarget + 8.dp),
                     )
                 }
+                Box(
+                    modifier = Modifier
+                        .padding(top = if (showLabels) 3.dp else 5.dp)
+                        .size(width = 18.dp, height = 3.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (isActive) c.accent else Color.Transparent),
+                )
             }
         }
     }

@@ -35,13 +35,13 @@ internal data class MapPalette(
         )
 
         val Day = MapPalette(
-            background = Color(0xFFEEF0F3),
-            building = Color(0xFFDCE0E6),
+            background = Color(0xFFE3E8F0),
+            building = Color(0xFFCED6E2),
             minorRoad = Color(0xFFFFFFFF),
-            majorRoad = Color(0xFFFBE3A6),
-            water = Color(0xFFB7D0EA),
-            park = Color(0xFFD4E6D1),
-            label = Color(0xFF5B6573),
+            majorRoad = Color(0xFFF3CF82),
+            water = Color(0xFFA2C5E8),
+            park = Color(0xFFBEDDC2),
+            label = Color(0xFF475569),
             routeCasing = Color(0xFF0F2A66),
             chevron = Color(0xFFFFFFFF),
             chevronOutline = Color(0xCC0F2A66),

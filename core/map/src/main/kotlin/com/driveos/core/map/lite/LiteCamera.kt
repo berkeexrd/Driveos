@@ -96,13 +96,17 @@ internal data class LiteCamera(
             headingDeg: Float,
             route: List<GeoPoint>?,
             follow: Boolean,
+            anchorXFraction: Float = 0.50f,
+            anchorYFraction: Float = MapDimens.FOLLOW_ANCHOR_Y,
         ): LiteCamera? {
             if (viewW <= 0f || viewH <= 0f) return null
             val tile = WebMercator.TILE_SIZE * density
             if (follow && vehicle != null) {
                 return LiteCamera(
                     WebMercator.x(vehicle.lon), WebMercator.y(vehicle.lat), MapDimens.FOLLOW_ZOOM, headingDeg,
-                    viewW / 2f, viewH * MapDimens.FOLLOW_ANCHOR_Y, tile,
+                    viewW * anchorXFraction.coerceIn(0.15f, 0.85f),
+                    viewH * anchorYFraction.coerceIn(0.15f, 0.85f),
+                    tile,
                 )
             }
             val points = buildList {

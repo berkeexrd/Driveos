@@ -95,6 +95,8 @@ internal fun LiteMapRenderer(
         smoothHeading,
         state.route?.geometry,
         state.followVehicle,
+        state.anchorXFraction,
+        state.anchorYFraction,
     ) {
         LiteCamera.compute(
             viewW = viewportSize.width.toFloat(),
@@ -104,6 +106,8 @@ internal fun LiteMapRenderer(
             headingDeg = smoothHeading,
             route = state.route?.geometry,
             follow = state.followVehicle,
+            anchorXFraction = state.anchorXFraction,
+            anchorYFraction = state.anchorYFraction,
         )
     }
 
