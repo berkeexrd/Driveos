@@ -120,6 +120,7 @@ class CameraRepositoryImpl internal constructor(
     private val vehicleRepository: VehicleRepository,
     private val drivingStateRepository: DrivingStateRepository,
     appScope: CoroutineScope,
+    private val appContext: Context? = null,
 ) : CameraRepository {
 
     @Inject
@@ -136,6 +137,7 @@ class CameraRepositoryImpl internal constructor(
         vehicleRepository = vehicleRepository,
         drivingStateRepository = drivingStateRepository,
         appScope = appScope,
+        appContext = context.applicationContext,
     )
 
     private val lock = Any()
@@ -223,7 +225,11 @@ class CameraRepositoryImpl internal constructor(
         }
 
         val cleanLabel = label.trim().ifBlank {
-            if (isReverseCamera) "RTSP Reverse Camera" else "RTSP Dashcam"
+            if (isReverseCamera) {
+                appContext?.getString(R.string.camera_label_rtsp_reverse) ?: "RTSP Reverse Camera"
+            } else {
+                appContext?.getString(R.string.camera_label_rtsp_dashcam) ?: "RTSP Dashcam"
+            }
         }
 
         synchronized(lock) {
@@ -365,14 +371,16 @@ class CameraRepositoryImpl internal constructor(
 
         if (feeds.isEmpty()) {
             _feedState.value = CameraFeedState.Unavailable(
-                "No camera detected. Connect a USB UVC camera or add an RTSP stream.",
+                appContext?.getString(R.string.camera_repo_none_detected)
+                    ?: "No camera detected. Connect a USB UVC camera or add an RTSP stream.",
             )
             return
         }
 
         if (_reverseAutoTriggered.value && feeds.none { it.isReverseCamera }) {
             _feedState.value = CameraFeedState.Unavailable(
-                "Reverse gear engaged, but no reverse camera is connected or configured.",
+                appContext?.getString(R.string.camera_repo_no_reverse)
+                    ?: "Reverse gear engaged, but no reverse camera is connected or configured.",
             )
             return
         }
@@ -385,7 +393,8 @@ class CameraRepositoryImpl internal constructor(
         // Safety compliance: non-reverse dashcams are locked whenever MOVING or UNKNOWN.
         if (!active.isReverseCamera && driving != DrivingState.PARKED) {
             _feedState.value = CameraFeedState.LockedWhileMoving(
-                "Dashcam video preview is locked while driving. Shift to Park to view.",
+                appContext?.getString(R.string.camera_repo_dashcam_locked)
+                    ?: "Dashcam video preview is locked while driving. Shift to Park to view.",
             )
             return
         }
@@ -394,7 +403,8 @@ class CameraRepositoryImpl internal constructor(
         val isCamera2 = active.type == CameraFeedType.USB_UVC_EXTERNAL || active.type == CameraFeedType.DEVICE_BACK
         if (isCamera2 && !scanner.hasCameraPermission()) {
             _feedState.value = CameraFeedState.Unavailable(
-                "Camera permission is required to preview ${active.label}.",
+                appContext?.getString(R.string.camera_preview_permission_required, active.label)
+                    ?: "Camera permission is required to preview ${active.label}.",
             )
             return
         }

@@ -155,7 +155,11 @@ class NavigationForegroundService : Service() {
                     String.format(Locale.getDefault(), "%d m", state.remainingMeters.roundToInt())
                 }
                 val street = state.nextManeuver?.streetName
-                val subtitle = if (street != null) "$mins min · $distText · $street" else "$mins min · $distText"
+                val subtitle = if (street != null) {
+                    getString(R.string.nav_fgs_subtitle_with_street, mins, distText, street)
+                } else {
+                    getString(R.string.nav_fgs_subtitle, mins, distText)
+                }
                 getString(R.string.nav_fgs_active_title, state.destination.label) to subtitle
             }
             else -> getString(R.string.app_name) to ""

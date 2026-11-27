@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.driveos.core.designsystem.R
 import com.driveos.core.designsystem.focus.driveFocusable
 import com.driveos.core.designsystem.glass.glassSurface
 import com.driveos.core.designsystem.icon.DriveGlyph
@@ -105,7 +107,7 @@ fun StatusPill(
 fun SearchTrigger(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Where to?",
+    label: String = stringResource(R.string.ds_where_to),
     enabled: Boolean = true,
 ) {
     val c = DriveTheme.colors
@@ -136,10 +138,11 @@ fun QuickChip(
 ) {
     val c = DriveTheme.colors
     val d = DriveTheme.dimens
+    val navigateLabel = stringResource(R.string.ds_navigate_to_desc, label)
     Row(
         modifier
             .glassSurface(d.chipShape)
-            .driveFocusable(d.chipShape, enabled = enabled, onClick = onClick, onClickLabel = "Navigate to $label")
+            .driveFocusable(d.chipShape, enabled = enabled, onClick = onClick, onClickLabel = navigateLabel)
             .heightIn(min = d.minTouchTarget)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -187,6 +190,7 @@ fun SpeedLimitSign(
     if (limit == null) return
     val c = DriveTheme.colors
     val motion = DriveTheme.motion
+    val limitDesc = stringResource(R.string.ds_speed_limit_desc, limit)
     val scale = if (pulsing && motion.enabled) {
         val transition = rememberInfiniteTransition(label = "signPulse")
         val s by transition.animateFloat(
@@ -205,7 +209,7 @@ fun SpeedLimitSign(
         modifier
             .size(size)
             .scale(scale)
-            .semantics { contentDescription = "Speed limit $limit" },
+            .semantics { contentDescription = limitDesc },
     ) {
         val r = this.size.minDimension / 2f
         val ring = r * 0.2f
@@ -231,9 +235,14 @@ fun GearSelector(
 ) {
     val c = DriveTheme.colors
     val t = DriveTheme.typography
+    val gearStateDesc = if (active == Gear.UNKNOWN) {
+        stringResource(R.string.ds_gear_unavailable)
+    } else {
+        stringResource(R.string.ds_gear_active, active.name)
+    }
     Row(
         modifier.semantics(mergeDescendants = true) {
-            stateDescription = if (active == Gear.UNKNOWN) "Gear unavailable" else "Gear ${active.name}"
+            stateDescription = gearStateDesc
         },
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -318,7 +327,7 @@ fun EtaBlock(
     ) {
         Column {
             Text(minutes, style = t.eta, color = c.textPrimary, maxLines = 1)
-            Text("min", style = t.labelSmall, color = c.textMuted)
+            Text(stringResource(R.string.ds_eta_min), style = t.labelSmall, color = c.textMuted)
         }
         Column {
             Text(distance, style = t.eta, color = c.textSecondary, maxLines = 1)
@@ -326,7 +335,7 @@ fun EtaBlock(
         }
         Column {
             Text(arrival, style = t.eta, color = c.textSecondary, maxLines = 1)
-            Text("arrival", style = t.labelSmall, color = c.textMuted)
+            Text(stringResource(R.string.ds_eta_arrival), style = t.labelSmall, color = c.textMuted)
         }
     }
 }
@@ -365,7 +374,12 @@ fun Artwork(
         contentAlignment = Alignment.Center,
     ) {
         if (artwork != null) {
-            Image(artwork, contentDescription = "Album artwork", contentScale = ContentScale.Crop, modifier = Modifier.size(size))
+            Image(
+                artwork,
+                contentDescription = stringResource(R.string.ds_album_artwork),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(size),
+            )
         } else {
             DriveIcon(DriveGlyph.MEDIA, contentDescription = null, tint = c.textMuted, size = size * 0.45f)
         }
@@ -382,17 +396,18 @@ fun PlayPauseButton(
     enabled: Boolean = true,
 ) {
     val c = DriveTheme.colors
+    val actionLabel = stringResource(if (isPlaying) R.string.ds_pause else R.string.ds_play)
     Box(
         modifier
             .size(size)
             .clip(CircleShape)
             .background(if (enabled) c.accent else c.activePill)
-            .driveFocusable(CircleShape, enabled = enabled, onClick = onClick, onClickLabel = if (isPlaying) "Pause" else "Play"),
+            .driveFocusable(CircleShape, enabled = enabled, onClick = onClick, onClickLabel = actionLabel),
         contentAlignment = Alignment.Center,
     ) {
         DriveIcon(
             if (isPlaying) DriveGlyph.PAUSE else DriveGlyph.PLAY,
-            contentDescription = if (isPlaying) "Pause" else "Play",
+            contentDescription = actionLabel,
             tint = if (enabled) c.onAccent else c.textMuted,
             size = size * 0.46f,
         )
@@ -414,6 +429,8 @@ fun MiniPlayer(
 ) {
     val c = DriveTheme.colors
     val d = DriveTheme.dimens
+    val openMediaLabel = stringResource(R.string.ds_open_media)
+    val nextTrackDesc = stringResource(R.string.ds_next_track)
     Row(
         modifier
             .glassSurface(d.panelShape)
@@ -424,7 +441,7 @@ fun MiniPlayer(
         Row(
             Modifier
                 .weight(1f)
-                .driveFocusable(RoundedCornerShape(16.dp), onClick = onOpen, onClickLabel = "Open media"),
+                .driveFocusable(RoundedCornerShape(16.dp), onClick = onOpen, onClickLabel = openMediaLabel),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
@@ -437,7 +454,7 @@ fun MiniPlayer(
             }
         }
         if (onNext != null) {
-            DriveIconButton(DriveGlyph.NEXT, contentDescription = "Next track", onClick = onNext, enabled = controlsEnabled)
+            DriveIconButton(DriveGlyph.NEXT, contentDescription = nextTrackDesc, onClick = onNext, enabled = controlsEnabled)
         }
         PlayPauseButton(isPlaying, onPlayPause, enabled = controlsEnabled)
     }

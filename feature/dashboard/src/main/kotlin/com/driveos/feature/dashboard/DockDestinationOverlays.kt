@@ -217,16 +217,25 @@ private fun NavigationOverlayContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Navigating to ${activeNav.destination.label}", style = DriveTheme.typography.heading, color = c.textPrimary)
+                    Text(
+                        stringResource(R.string.nav_navigating_to, activeNav.destination.label),
+                        style = DriveTheme.typography.heading,
+                        color = c.textPrimary,
+                    )
                     val (dist, unit) = DashboardFormatters.formatRouteDistance(activeNav.remainingMeters, uiState.units.speed)
                     Text(
-                        "${DashboardFormatters.formatEtaMinutes(activeNav.etaSeconds)} min · $dist $unit",
+                        stringResource(
+                            R.string.dashboard_eta_dist_inline,
+                            DashboardFormatters.formatEtaMinutes(activeNav.etaSeconds),
+                            dist,
+                            unit,
+                        ),
                         style = DriveTheme.typography.label,
                         color = c.textSecondary,
                     )
                 }
                 DriveButton(
-                    text = "Stop",
+                    text = stringResource(R.string.nav_stop),
                     glyph = DriveGlyph.CLOSE,
                     style = DriveButtonStyle.DANGER,
                     onClick = { onEvent(DashboardEvent.StopNavigation) },
@@ -236,7 +245,7 @@ private fun NavigationOverlayContent(
 
         // Search input (keyboard locked while moving per ADR-012; explicit submit per A-013)
         if (!keyboardAllowed) {
-            LockoutNotice("Keyboard search is locked while moving. Select Home, Work, Favorites, or Recents below.")
+            LockoutNotice(stringResource(R.string.lockout_keyboard_search))
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -246,7 +255,7 @@ private fun NavigationOverlayContent(
                 OutlinedTextField(
                     value = uiState.overlay.searchQuery,
                     onValueChange = { onEvent(DashboardEvent.UpdateSearchQuery(it)) },
-                    placeholder = { Text("Search address or place", color = c.textMuted) },
+                    placeholder = { Text(stringResource(R.string.nav_search_placeholder), color = c.textMuted) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { onEvent(DashboardEvent.SubmitSearch) }),
@@ -254,7 +263,11 @@ private fun NavigationOverlayContent(
                     modifier = Modifier.weight(1f),
                 )
                 DriveButton(
-                    text = if (uiState.overlay.isSearching) "Searching…" else "Search",
+                    text = if (uiState.overlay.isSearching) {
+                        stringResource(R.string.nav_searching)
+                    } else {
+                        stringResource(R.string.dashboard_search_short)
+                    },
                     glyph = DriveGlyph.SEARCH,
                     style = DriveButtonStyle.PRIMARY,
                     enabled = !uiState.overlay.isSearching && uiState.overlay.searchQuery.isNotBlank(),
@@ -264,12 +277,12 @@ private fun NavigationOverlayContent(
         }
 
         uiState.overlay.searchError?.let { err ->
-            Text(err, style = DriveTheme.typography.label, color = c.warning)
+            Text(err.asString(), style = DriveTheme.typography.label, color = c.warning)
         }
 
         // Geocode results + hand-off chooser
         if (uiState.overlay.searchResults.isNotEmpty()) {
-            SectionHeader("Search Results")
+            SectionHeader(stringResource(R.string.nav_search_results))
             uiState.overlay.searchResults.take(maxItems).forEach { result ->
                 val dest = result.toDestination(
                     id = result.providerId ?: UUID.randomUUID().toString(),
@@ -289,7 +302,7 @@ private fun NavigationOverlayContent(
         }
 
         // Home & Work
-        SectionHeader("Home & Work")
+        SectionHeader(stringResource(R.string.nav_home_and_work))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -297,30 +310,30 @@ private fun NavigationOverlayContent(
             val home = uiState.homeDestination
             if (home != null) {
                 DriveButton(
-                    text = "Home · ${home.label}",
+                    text = stringResource(R.string.nav_home_chip_label, home.label),
                     glyph = DriveGlyph.HOME,
                     style = DriveButtonStyle.PRIMARY,
                     onClick = { onEvent(DashboardEvent.NavigateToDestination(home)) },
                 )
             } else {
-                Text("Home not set — search a place while parked to save as Home.", style = DriveTheme.typography.labelSmall, color = c.textMuted)
+                Text(stringResource(R.string.nav_home_not_set), style = DriveTheme.typography.labelSmall, color = c.textMuted)
             }
             val work = uiState.workDestination
             if (work != null) {
                 DriveButton(
-                    text = "Work · ${work.label}",
+                    text = stringResource(R.string.nav_work_chip_label, work.label),
                     glyph = DriveGlyph.WORK,
                     style = DriveButtonStyle.SECONDARY,
                     onClick = { onEvent(DashboardEvent.NavigateToDestination(work)) },
                 )
             } else {
-                Text("Work not set.", style = DriveTheme.typography.labelSmall, color = c.textMuted)
+                Text(stringResource(R.string.nav_work_not_set), style = DriveTheme.typography.labelSmall, color = c.textMuted)
             }
         }
 
         // Favorites
         if (uiState.favoriteDestinations.isNotEmpty()) {
-            SectionHeader("Favorites")
+            SectionHeader(stringResource(R.string.nav_favorites))
             uiState.favoriteDestinations.take(maxItems).forEach { fav ->
                 DestinationActionRow(
                     destination = fav,
@@ -332,7 +345,7 @@ private fun NavigationOverlayContent(
 
         // Recents
         if (uiState.recentDestinations.isNotEmpty()) {
-            SectionHeader("Recents")
+            SectionHeader(stringResource(R.string.nav_recents))
             uiState.recentDestinations.take(maxItems).forEach { rec ->
                 DestinationActionRow(
                     destination = rec,
@@ -373,7 +386,7 @@ private fun DestinationActionRow(
                 }
             }
             DriveButton(
-                text = "Go",
+                text = stringResource(R.string.nav_go),
                 glyph = DriveGlyph.NAVIGATION,
                 style = DriveButtonStyle.PRIMARY,
                 onClick = { onNavigate(null) },
@@ -385,15 +398,30 @@ private fun DestinationActionRow(
         ) {
             installedApps.forEach { app ->
                 DriveButton(
-                    text = app.displayName(),
+                    text = app.localizedLabel(),
                     style = DriveButtonStyle.GHOST,
                     onClick = { onNavigate(app) },
                 )
             }
             if (onSaveAs != null) {
-                DriveButton(text = "Set Home", glyph = DriveGlyph.HOME, style = DriveButtonStyle.GHOST, onClick = { onSaveAs(DestinationKind.HOME) })
-                DriveButton(text = "Set Work", glyph = DriveGlyph.WORK, style = DriveButtonStyle.GHOST, onClick = { onSaveAs(DestinationKind.WORK) })
-                DriveButton(text = "Favorite", glyph = DriveGlyph.STAR, style = DriveButtonStyle.GHOST, onClick = { onSaveAs(DestinationKind.FAVORITE) })
+                DriveButton(
+                    text = stringResource(R.string.nav_set_home),
+                    glyph = DriveGlyph.HOME,
+                    style = DriveButtonStyle.GHOST,
+                    onClick = { onSaveAs(DestinationKind.HOME) },
+                )
+                DriveButton(
+                    text = stringResource(R.string.nav_set_work),
+                    glyph = DriveGlyph.WORK,
+                    style = DriveButtonStyle.GHOST,
+                    onClick = { onSaveAs(DestinationKind.WORK) },
+                )
+                DriveButton(
+                    text = stringResource(R.string.nav_save_favorite),
+                    glyph = DriveGlyph.STAR,
+                    style = DriveButtonStyle.GHOST,
+                    onClick = { onSaveAs(DestinationKind.FAVORITE) },
+                )
             }
         }
     }
@@ -419,14 +447,14 @@ private fun MediaOverlayContent(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Notification access required", style = DriveTheme.typography.heading, color = c.warning)
+                Text(stringResource(R.string.media_notif_access_title), style = DriveTheme.typography.heading, color = c.warning)
                 Text(
-                    "Grant DriveOS Notification Listener access to read track metadata, artwork, and control Spotify, YouTube Music, Poweramp, and local players.",
+                    stringResource(R.string.media_notif_access_body),
                     style = DriveTheme.typography.label,
                     color = c.textSecondary,
                 )
                 DriveButton(
-                    text = "Open Notification Access Settings",
+                    text = stringResource(R.string.media_open_notif_settings),
                     glyph = DriveGlyph.SETTINGS,
                     style = DriveButtonStyle.PRIMARY,
                     onClick = onOpenNotificationAccess,
@@ -442,7 +470,7 @@ private fun MediaOverlayContent(
             Artwork(uiState.mediaArtwork, size = 128.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = uiState.media.track?.title ?: "No active media session",
+                    text = uiState.media.track?.title ?: stringResource(R.string.media_no_active_session),
                     style = DriveTheme.typography.title,
                     color = c.textPrimary,
                     maxLines = 2,
@@ -455,7 +483,7 @@ private fun MediaOverlayContent(
                     Text(it, style = DriveTheme.typography.label, color = c.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 uiState.media.source?.let {
-                    Text("Source: ${it.label}", style = DriveTheme.typography.labelSmall, color = c.accent)
+                    Text(stringResource(R.string.media_source_label, it.label), style = DriveTheme.typography.labelSmall, color = c.accent)
                 }
             }
         }
@@ -487,7 +515,7 @@ private fun MediaOverlayContent(
         ) {
             DriveIconButton(
                 glyph = DriveGlyph.PREVIOUS,
-                contentDescription = "Previous track",
+                contentDescription = stringResource(R.string.media_previous_track),
                 onClick = { onEvent(DashboardEvent.SendMediaCommand(MediaCommand.Previous)) },
                 enabled = uiState.media.canSkipPrevious,
                 size = 64.dp,
@@ -501,7 +529,7 @@ private fun MediaOverlayContent(
             )
             DriveIconButton(
                 glyph = DriveGlyph.NEXT,
-                contentDescription = "Next track",
+                contentDescription = stringResource(R.string.media_next_track),
                 onClick = { onEvent(DashboardEvent.SendMediaCommand(MediaCommand.Next)) },
                 enabled = uiState.media.canSkipNext,
                 size = 64.dp,
@@ -511,7 +539,7 @@ private fun MediaOverlayContent(
 
         // Source switcher
         if (uiState.mediaSources.isNotEmpty()) {
-            SectionHeader("Active Players")
+            SectionHeader(stringResource(R.string.media_active_players))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -543,31 +571,38 @@ private fun PhoneOverlayContent(
     val isParked = uiState.uxRestrictions.settingsEditingAllowed
     var newName by remember { mutableStateOf("") }
     var newPhone by remember { mutableStateOf("") }
+    val quickReplyText = stringResource(R.string.phone_quick_reply_on_my_way)
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Call state
         when (val call = uiState.callState) {
             is CallState.Ringing -> StatusCard(
-                title = "Incoming call: ${call.contactName ?: call.number ?: "Unknown"}",
-                body = "Answer on your steering wheel or phone dialer.",
+                title = stringResource(
+                    R.string.phone_incoming_call,
+                    call.contactName ?: call.number ?: stringResource(R.string.common_unknown),
+                ),
+                body = stringResource(R.string.phone_incoming_call_body),
                 accent = c.success,
             )
             is CallState.Active -> StatusCard(
-                title = "Active call: ${call.contactName ?: call.number ?: "In progress"}",
-                body = "Call in progress.",
+                title = stringResource(
+                    R.string.phone_active_call,
+                    call.contactName ?: call.number ?: stringResource(R.string.phone_in_progress),
+                ),
+                body = stringResource(R.string.phone_active_call_body),
                 accent = c.accent,
             )
             is CallState.Unavailable -> StatusCard(
-                title = "Call state unavailable",
+                title = stringResource(R.string.phone_call_unavailable),
                 body = call.reason,
                 accent = c.textMuted,
             )
             CallState.Idle -> Unit
         }
 
-        SectionHeader("Favorites (One-Tap Call)")
+        SectionHeader(stringResource(R.string.phone_favorites_header))
         if (uiState.favoriteContacts.isEmpty()) {
-            Text("No favorite contacts saved.", style = DriveTheme.typography.label, color = c.textMuted)
+            Text(stringResource(R.string.phone_no_favorites), style = DriveTheme.typography.label, color = c.textMuted)
         } else {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -591,7 +626,7 @@ private fun PhoneOverlayContent(
                         if (isParked) {
                             DriveIconButton(
                                 glyph = DriveGlyph.CLOSE,
-                                contentDescription = "Remove ${contact.name}",
+                                contentDescription = stringResource(R.string.phone_remove_contact_desc, contact.name),
                                 onClick = { onEvent(DashboardEvent.RemoveFavoriteContact(contact.id)) },
                                 size = 48.dp,
                             )
@@ -610,7 +645,7 @@ private fun PhoneOverlayContent(
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    placeholder = { Text("Contact name", color = c.textMuted) },
+                    placeholder = { Text(stringResource(R.string.phone_contact_name_placeholder), color = c.textMuted) },
                     singleLine = true,
                     colors = driveTextFieldColors(),
                     modifier = Modifier.weight(1f),
@@ -618,13 +653,13 @@ private fun PhoneOverlayContent(
                 OutlinedTextField(
                     value = newPhone,
                     onValueChange = { newPhone = it },
-                    placeholder = { Text("Phone number", color = c.textMuted) },
+                    placeholder = { Text(stringResource(R.string.phone_number_placeholder), color = c.textMuted) },
                     singleLine = true,
                     colors = driveTextFieldColors(),
                     modifier = Modifier.weight(1f),
                 )
                 DriveButton(
-                    text = "Add",
+                    text = stringResource(R.string.common_add),
                     glyph = DriveGlyph.PLUS,
                     style = DriveButtonStyle.SECONDARY,
                     enabled = newName.isNotBlank() && newPhone.isNotBlank(),
@@ -651,7 +686,7 @@ private fun PhoneOverlayContent(
         SectionHeader(stringResource(R.string.dashboard_messages))
         if (!uiState.commsAccess.notificationAccessGranted) {
             DriveButton(
-                text = "Enable Notification Access for Messages",
+                text = stringResource(R.string.phone_enable_notif_access),
                 glyph = DriveGlyph.MESSAGE,
                 style = DriveButtonStyle.SECONDARY,
                 onClick = onOpenNotificationAccess,
@@ -726,14 +761,14 @@ private fun PhoneOverlayContent(
                     }
                     if (!isMoving && msg.canReply) {
                         DriveButton(
-                            text = "On my way",
+                            text = quickReplyText,
                             style = DriveButtonStyle.SECONDARY,
-                            onClick = { onEvent(DashboardEvent.ReplyMessage(msg.key, "On my way")) },
+                            onClick = { onEvent(DashboardEvent.ReplyMessage(msg.key, quickReplyText)) },
                         )
                     }
                     DriveIconButton(
                         glyph = DriveGlyph.CLOSE,
-                        contentDescription = "Dismiss message",
+                        contentDescription = stringResource(R.string.phone_dismiss_message_desc),
                         onClick = { onEvent(DashboardEvent.DismissMessage(msg.key)) },
                         size = 48.dp,
                     )
@@ -797,26 +832,38 @@ private fun VehicleOverlayContent(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            MetricTile("Speed", "${uiState.speedText} ${uiState.speedUnitLabel}", "Source: ${uiState.vehicle.speedSource.name}")
             MetricTile(
-                "Gear",
-                uiState.vehicle.gear.name,
-                if (uiState.vehicle.gearInferred) "Inferred" else "Vehicle bus",
+                stringResource(R.string.vehicle_metric_speed),
+                "${uiState.speedText} ${uiState.speedUnitLabel}",
+                stringResource(R.string.vehicle_source_prefix, uiState.vehicle.speedSource.localizedLabel()),
             )
             MetricTile(
-                "Speed Limit",
-                uiState.displaySpeedLimit?.let { "$it ${uiState.speedUnitLabel}" } ?: "Unknown",
-                uiState.speedLimit?.source?.name ?: "No road data",
+                stringResource(R.string.vehicle_metric_gear),
+                uiState.vehicle.gear.localizedLabel(),
+                if (uiState.vehicle.gearInferred) {
+                    stringResource(R.string.vehicle_gear_inferred)
+                } else {
+                    stringResource(R.string.vehicle_gear_bus)
+                },
             )
             MetricTile(
-                "Performance Tier",
-                uiState.performancePolicy.tier.name,
-                "${uiState.performancePolicy.mapMaxFps} FPS cap · ${uiState.performancePolicy.reason.name}",
+                stringResource(R.string.vehicle_metric_speed_limit),
+                uiState.displaySpeedLimit?.let { "$it ${uiState.speedUnitLabel}" } ?: stringResource(R.string.common_unknown),
+                uiState.speedLimit?.source?.localizedLabel() ?: stringResource(R.string.vehicle_no_road_data),
             )
             MetricTile(
-                "Thermal State",
-                uiState.thermal.level.name,
-                uiState.thermalFooterText,
+                stringResource(R.string.vehicle_metric_perf_tier),
+                uiState.performancePolicy.tier.localizedLabel(),
+                stringResource(
+                    R.string.vehicle_fps_cap_reason,
+                    uiState.performancePolicy.mapMaxFps,
+                    uiState.performancePolicy.reason.localizedLabel(),
+                ),
+            )
+            MetricTile(
+                stringResource(R.string.vehicle_metric_thermal),
+                uiState.thermal.level.localizedLabel(),
+                uiState.localizedThermalFooterText(),
             )
         }
 
@@ -839,19 +886,31 @@ private fun VehicleOverlayContent(
         when (val conn = uiState.obdConnection) {
             ObdConnectionState.Disconnected -> {
                 StatusCard(
-                    title = "Not connected",
-                    body = "Pair an ELM327 Bluetooth or Wi-Fi OBD-II adapter to view live RPM, coolant, and fuel gauges.",
+                    title = stringResource(R.string.vehicle_obd_disconnected_title),
+                    body = stringResource(R.string.vehicle_obd_disconnected_body),
                     accent = c.textMuted,
                 )
             }
             is ObdConnectionState.Unavailable -> {
-                StatusCard(title = "OBD unavailable", body = conn.reason, accent = c.warning)
+                StatusCard(
+                    title = stringResource(R.string.vehicle_obd_unavailable_title),
+                    body = conn.reason,
+                    accent = c.warning,
+                )
             }
             is ObdConnectionState.Connecting -> {
-                StatusCard(title = "Connecting to ${conn.device.name}…", body = conn.device.address, accent = c.accent)
+                StatusCard(
+                    title = stringResource(R.string.vehicle_obd_connecting_title, conn.device.name),
+                    body = conn.device.address,
+                    accent = c.accent,
+                )
             }
             is ObdConnectionState.Error -> {
-                StatusCard(title = "Connection error", body = conn.message, accent = c.overspeed)
+                StatusCard(
+                    title = stringResource(R.string.vehicle_obd_error_title),
+                    body = conn.message,
+                    accent = c.overspeed,
+                )
             }
             is ObdConnectionState.Connected -> {
                 Row(
@@ -859,9 +918,13 @@ private fun VehicleOverlayContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Connected to ${conn.device.name} (${conn.protocol ?: "OBD-II"})", style = DriveTheme.typography.labelLarge, color = c.success)
+                    Text(
+                        stringResource(R.string.vehicle_obd_connected_label, conn.device.name, conn.protocol ?: "OBD-II"),
+                        style = DriveTheme.typography.labelLarge,
+                        color = c.success,
+                    )
                     DriveButton(
-                        text = "Disconnect",
+                        text = stringResource(R.string.vehicle_obd_disconnect),
                         style = DriveButtonStyle.DANGER,
                         onClick = { onEvent(DashboardEvent.DisconnectObd) },
                     )
@@ -872,19 +935,35 @@ private fun VehicleOverlayContent(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        MetricTile("RPM", r.rpm?.toString() ?: "—", "Engine speed")
                         MetricTile(
-                            "Coolant",
+                            stringResource(R.string.vehicle_obd_rpm_label),
+                            r.rpm?.toString() ?: "—",
+                            stringResource(R.string.vehicle_obd_rpm_sub),
+                        )
+                        MetricTile(
+                            stringResource(R.string.vehicle_obd_coolant_label),
                             r.coolantTempC?.let { DashboardFormatters.formatTemperature(it.toFloat(), uiState.units.temperature) } ?: "—",
                             "PID 0x05",
                         )
-                        MetricTile("Engine Load", r.engineLoadPct?.let { "${it.roundToInt()}%" } ?: "—", "PID 0x04")
-                        MetricTile("Throttle", r.throttlePct?.let { "${it.roundToInt()}%" } ?: "—", "PID 0x11")
-                        MetricTile("Fuel", r.fuelLevelPct?.let { "${it.roundToInt()}%" } ?: "—", "PID 0x2F")
                         MetricTile(
-                            "Battery",
+                            stringResource(R.string.vehicle_obd_engine_load_label),
+                            r.engineLoadPct?.let { "${it.roundToInt()}%" } ?: "—",
+                            "PID 0x04",
+                        )
+                        MetricTile(
+                            stringResource(R.string.vehicle_obd_throttle_label),
+                            r.throttlePct?.let { "${it.roundToInt()}%" } ?: "—",
+                            "PID 0x11",
+                        )
+                        MetricTile(
+                            stringResource(R.string.vehicle_obd_fuel_label),
+                            r.fuelLevelPct?.let { "${it.roundToInt()}%" } ?: "—",
+                            "PID 0x2F",
+                        )
+                        MetricTile(
+                            stringResource(R.string.vehicle_obd_battery_label),
                             r.controlModuleVoltage?.let { String.format(Locale.getDefault(), "%.1f V", it) } ?: "—",
-                            "Control module",
+                            stringResource(R.string.vehicle_obd_battery_sub),
                         )
                     }
                 }
@@ -904,10 +983,10 @@ private fun VehicleOverlayContent(
                 ) {
                     Column {
                         Text(dev.name, style = DriveTheme.typography.labelLarge, color = c.textPrimary)
-                        Text("${dev.transport.name} · ${dev.address}", style = DriveTheme.typography.labelSmall, color = c.textMuted)
+                        Text("${dev.transport.localizedLabel()} · ${dev.address}", style = DriveTheme.typography.labelSmall, color = c.textMuted)
                     }
                     DriveButton(
-                        text = "Connect",
+                        text = stringResource(R.string.vehicle_obd_connect),
                         glyph = DriveGlyph.BLUETOOTH,
                         style = DriveButtonStyle.PRIMARY,
                         onClick = { onEvent(DashboardEvent.ConnectObd(dev)) },
@@ -932,6 +1011,7 @@ private fun CameraOverlayContent(
     var rtspLabel by remember { mutableStateOf("") }
     var rtspUrl by remember { mutableStateOf("") }
     var rtspIsReverse by remember { mutableStateOf(true) }
+    val defaultIpCameraLabel = stringResource(R.string.camera_default_ip_label)
 
     LaunchedEffect(editable) {
         if (!editable) showAddRtspForm = false
@@ -1053,7 +1133,7 @@ private fun CameraOverlayContent(
                         onClick = {
                             onEvent(
                                 DashboardEvent.AddRtspCamera(
-                                    label = rtspLabel.ifBlank { "IP Camera" },
+                                    label = rtspLabel.ifBlank { defaultIpCameraLabel },
                                     rtspUrl = rtspUrl,
                                     isReverseCamera = rtspIsReverse,
                                 ),
@@ -1167,7 +1247,7 @@ private fun AppsOverlayContent(
         }
         val visibleApps = installedApps.take(uiState.uxRestrictions.maxListItems)
         if (visibleApps.isEmpty()) {
-            Text("No launchable apps reported by PackageManager.", style = DriveTheme.typography.label, color = c.textMuted)
+            Text(stringResource(R.string.apps_no_launchable), style = DriveTheme.typography.label, color = c.textMuted)
         } else {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -1258,7 +1338,7 @@ private fun SettingsOverlayContent(
 
         // Customize Dashboard Layout CTA
         DriveButton(
-            text = stringResource(R.string.settings_customize_layout, layoutInfo.mode.displayName()),
+            text = stringResource(R.string.settings_customize_layout, layoutInfo.mode.localizedLabel()),
             glyph = DriveGlyph.LAYOUT,
             style = DriveButtonStyle.PRIMARY,
             enabled = editable,
@@ -1274,7 +1354,7 @@ private fun SettingsOverlayContent(
         // Live-Preview Theme Engine
         SectionHeader(stringResource(R.string.settings_theme_engine))
 
-        Text("Accent Color", style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.settings_accent_color), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1292,7 +1372,7 @@ private fun SettingsOverlayContent(
 
         Column {
             Text(
-                "Font Scale: ${String.format(Locale.getDefault(), "%.2fx", fontScaleDraft)}",
+                stringResource(R.string.settings_font_scale, String.format(Locale.getDefault(), "%.2fx", fontScaleDraft)),
                 style = DriveTheme.typography.labelLarge,
                 color = c.textPrimary,
             )
@@ -1307,7 +1387,7 @@ private fun SettingsOverlayContent(
 
         Column {
             Text(
-                "Corner Radius Scale: ${String.format(Locale.getDefault(), "%.2fx", radiusScaleDraft)}",
+                stringResource(R.string.settings_corner_radius, String.format(Locale.getDefault(), "%.2fx", radiusScaleDraft)),
                 style = DriveTheme.typography.labelLarge,
                 color = c.textPrimary,
             )
@@ -1320,45 +1400,45 @@ private fun SettingsOverlayContent(
             )
         }
 
-        Text("Icon Pack", style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.settings_icon_pack), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
         SegmentedChoice(
             options = IconPack.entries,
             selected = theme.iconPack,
-            label = { it.name.lowercase(Locale.ROOT).replaceFirstChar { ch -> ch.uppercase(Locale.ROOT) } },
+            label = { it.localizedLabel() },
             enabled = editable,
             onSelect = { pack -> onEvent(DashboardEvent.UpdateTheme { it.copy(iconPack = pack) }) },
         )
 
-        Text("Animation Intensity", style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.settings_animation_intensity), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
         SegmentedChoice(
             options = AnimationIntensity.entries,
             selected = theme.animationIntensity,
-            label = { it.name.lowercase(Locale.ROOT).replaceFirstChar { ch -> ch.uppercase(Locale.ROOT) } },
+            label = { it.localizedLabel() },
             enabled = editable,
             onSelect = { intensity -> onEvent(DashboardEvent.UpdateTheme { it.copy(animationIntensity = intensity) }) },
         )
 
-        Text("Day / Night Mode", style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.settings_day_night_mode), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
         SegmentedChoice(
             options = DayNightMode.entries,
             selected = theme.dayNightMode,
-            label = { it.name.lowercase(Locale.ROOT).replaceFirstChar { ch -> ch.uppercase(Locale.ROOT) } },
+            label = { it.localizedLabel() },
             enabled = editable,
             onSelect = { mode -> onEvent(DashboardEvent.UpdateTheme { it.copy(dayNightMode = mode) }) },
         )
 
-        Text("Lite Mode Override", style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.settings_lite_mode_override), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
         SegmentedChoice(
             options = LiteModeOverride.entries,
             selected = theme.liteModeOverride,
-            label = { it.name.lowercase(Locale.ROOT).replaceFirstChar { ch -> ch.uppercase(Locale.ROOT) } },
+            label = { it.localizedLabel() },
             enabled = editable,
             onSelect = { override -> onEvent(DashboardEvent.UpdateTheme { it.copy(liteModeOverride = override) }) },
         )
 
         DriveSwitchRow(
-            label = "Frosted Glass Blur",
-            supporting = "Cached downsampled blur; falls back to translucent fill in Lite Mode.",
+            label = stringResource(R.string.settings_glass_blur),
+            supporting = stringResource(R.string.settings_glass_blur_desc),
             checked = theme.glassBlurEnabled,
             enabled = editable,
             onCheckedChange = { enabled -> onEvent(DashboardEvent.UpdateTheme { it.copy(glassBlurEnabled = enabled) }) },
@@ -1367,48 +1447,48 @@ private fun SettingsOverlayContent(
         HairlineDivider()
 
         // Units & Navigation & Speed Alerts
-        SectionHeader("Units, Speed Alerts & Navigation")
+        SectionHeader(stringResource(R.string.settings_units_nav))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             SegmentedChoice(
                 options = SpeedUnit.entries,
                 selected = uiState.units.speed,
-                label = { if (it == SpeedUnit.KPH) "km/h" else "mph" },
+                label = { it.localizedLabel() },
                 enabled = editable,
                 onSelect = { u -> onEvent(DashboardEvent.UpdateUnits { it.copy(speed = u) }) },
             )
             SegmentedChoice(
                 options = TemperatureUnit.entries,
                 selected = uiState.units.temperature,
-                label = { if (it == TemperatureUnit.CELSIUS) "°C" else "°F" },
+                label = { it.localizedLabel() },
                 enabled = editable,
                 onSelect = { t -> onEvent(DashboardEvent.UpdateUnits { it.copy(temperature = t) }) },
             )
         }
 
         DriveSwitchRow(
-            label = "24-Hour Clock",
+            label = stringResource(R.string.settings_24h_clock),
             checked = uiState.units.use24HourClock,
             enabled = editable,
             onCheckedChange = { use24 -> onEvent(DashboardEvent.UpdateUnits { it.copy(use24HourClock = use24) }) },
         )
 
         DriveSwitchRow(
-            label = "Speed Limit Overspeed Alert",
-            supporting = "Tolerance: +${uiState.speedAlertSettings.toleranceKph} km/h",
+            label = stringResource(R.string.settings_overspeed_alert),
+            supporting = stringResource(R.string.settings_overspeed_tolerance_desc, uiState.speedAlertSettings.toleranceKph),
             checked = uiState.speedAlertSettings.enabled,
             enabled = editable,
             onCheckedChange = { en -> onEvent(DashboardEvent.UpdateSpeedAlert { it.copy(enabled = en) }) },
         )
 
         DriveSwitchRow(
-            label = "Overspeed Audio Chime",
+            label = stringResource(R.string.settings_overspeed_audio),
             checked = uiState.speedAlertSettings.audioEnabled,
             enabled = editable && uiState.speedAlertSettings.enabled,
             onCheckedChange = { audio -> onEvent(DashboardEvent.UpdateSpeedAlert { it.copy(audioEnabled = audio) }) },
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Overspeed Tolerance:", style = DriveTheme.typography.label, color = c.textSecondary)
+            Text(stringResource(R.string.settings_overspeed_tolerance), style = DriveTheme.typography.label, color = c.textSecondary)
             SegmentedChoice(
                 options = listOf(0, 3, 5, 10),
                 selected = uiState.speedAlertSettings.toleranceKph,
@@ -1418,14 +1498,14 @@ private fun SettingsOverlayContent(
             )
         }
 
-        Text("Preferred Navigation App", style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.settings_preferred_nav_app), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             NavApp.entries.forEach { app ->
                 DriveButton(
-                    text = app.displayName(),
+                    text = app.localizedLabel(),
                     style = if (uiState.preferredNavApp == app) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
                     enabled = editable,
                     onClick = { onEvent(DashboardEvent.SetPreferredNavApp(app)) },
@@ -1436,7 +1516,7 @@ private fun SettingsOverlayContent(
         HairlineDivider()
 
         // Driver / Vehicle Profiles CRUD + JSON Backup
-        SectionHeader("Driver & Vehicle Profiles")
+        SectionHeader(stringResource(R.string.settings_profiles))
         uiState.profiles.forEach { profile ->
             val isActive = profile.id == uiState.activeProfile.id
             Row(
@@ -1450,7 +1530,11 @@ private fun SettingsOverlayContent(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (isActive) "${profile.name} (Active)" else profile.name,
+                        text = if (isActive) {
+                            stringResource(R.string.settings_profile_active_name, profile.name)
+                        } else {
+                            profile.name
+                        },
                         style = DriveTheme.typography.labelLarge,
                         color = c.textPrimary,
                     )
@@ -1461,7 +1545,7 @@ private fun SettingsOverlayContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!isActive) {
                         DriveButton(
-                            text = "Activate",
+                            text = stringResource(R.string.settings_profile_activate),
                             style = DriveButtonStyle.PRIMARY,
                             enabled = editable,
                             onClick = { onEvent(DashboardEvent.SelectProfile(profile.id)) },
@@ -1469,7 +1553,7 @@ private fun SettingsOverlayContent(
                     }
                     DriveIconButton(
                         glyph = DriveGlyph.CLOSE,
-                        contentDescription = "Delete ${profile.name}",
+                        contentDescription = stringResource(R.string.settings_profile_delete_desc, profile.name),
                         enabled = editable && uiState.profiles.size > 1,
                         onClick = { onEvent(DashboardEvent.DeleteProfile(profile.id)) },
                         size = 48.dp,
@@ -1487,7 +1571,7 @@ private fun SettingsOverlayContent(
                 OutlinedTextField(
                     value = newProfileName,
                     onValueChange = { newProfileName = it },
-                    placeholder = { Text("Driver name", color = c.textMuted) },
+                    placeholder = { Text(stringResource(R.string.settings_driver_name_placeholder), color = c.textMuted) },
                     singleLine = true,
                     colors = driveTextFieldColors(),
                     modifier = Modifier.weight(1f),
@@ -1495,13 +1579,13 @@ private fun SettingsOverlayContent(
                 OutlinedTextField(
                     value = newVehicleName,
                     onValueChange = { newVehicleName = it },
-                    placeholder = { Text("Vehicle (e.g. Sedan)", color = c.textMuted) },
+                    placeholder = { Text(stringResource(R.string.settings_vehicle_name_placeholder), color = c.textMuted) },
                     singleLine = true,
                     colors = driveTextFieldColors(),
                     modifier = Modifier.weight(1f),
                 )
                 DriveButton(
-                    text = "Create",
+                    text = stringResource(R.string.settings_profile_create),
                     glyph = DriveGlyph.PLUS,
                     style = DriveButtonStyle.PRIMARY,
                     enabled = newProfileName.isNotBlank(),
@@ -1520,21 +1604,21 @@ private fun SettingsOverlayContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             DriveButton(
-                text = "Export Backup JSON",
+                text = stringResource(R.string.settings_export_backup),
                 glyph = DriveGlyph.EXPORT,
                 style = DriveButtonStyle.SECONDARY,
                 enabled = editable,
                 onClick = onRequestExportProfiles,
             )
             DriveButton(
-                text = "Import (Merge)",
+                text = stringResource(R.string.settings_import_merge),
                 glyph = DriveGlyph.IMPORT,
                 style = DriveButtonStyle.SECONDARY,
                 enabled = editable,
                 onClick = { onRequestImportProfiles(ImportMode.MERGE) },
             )
             DriveButton(
-                text = "Import (Replace)",
+                text = stringResource(R.string.settings_import_replace),
                 glyph = DriveGlyph.IMPORT,
                 style = DriveButtonStyle.DANGER,
                 enabled = editable,
@@ -1822,20 +1906,4 @@ private fun Color.toArgbInt(): Int {
     val g = (green * 255f).roundToInt().coerceIn(0, 255)
     val b = (blue * 255f).roundToInt().coerceIn(0, 255)
     return (a shl 24) or (r shl 16) or (g shl 8) or b
-}
-
-internal fun NavApp.displayName(): String = when (this) {
-    NavApp.BUILT_IN -> "DriveOS Map"
-    NavApp.GOOGLE_MAPS -> "Google Maps"
-    NavApp.WAZE -> "Waze"
-    NavApp.YANDEX_NAVI -> "Yandex Navi"
-    NavApp.OSMAND -> "OsmAnd"
-}
-
-internal fun com.driveos.core.model.LayoutMode.displayName(): String = when (this) {
-    com.driveos.core.model.LayoutMode.COMPACT_LANDSCAPE -> "Compact"
-    com.driveos.core.model.LayoutMode.STANDARD_LANDSCAPE -> "Standard"
-    com.driveos.core.model.LayoutMode.ULTRA_WIDE -> "Ultra-Wide"
-    com.driveos.core.model.LayoutMode.PORTRAIT -> "Portrait"
-    com.driveos.core.model.LayoutMode.SQUARE_FALLBACK -> "Square"
 }

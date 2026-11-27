@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -93,7 +94,7 @@ fun DriveCameraPreview(
         when (feedState) {
             is CameraFeedState.LockedWhileMoving -> {
                 CameraStatusCard(
-                    title = "Preview Locked While Driving",
+                    title = stringResource(R.string.camera_preview_locked_title),
                     message = feedState.reason,
                     indicatorColor = colors.warning,
                 )
@@ -101,7 +102,7 @@ fun DriveCameraPreview(
 
             is CameraFeedState.Unavailable -> {
                 CameraStatusCard(
-                    title = "Camera Unavailable",
+                    title = stringResource(R.string.camera_preview_unavailable_title),
                     message = feedState.reason,
                     indicatorColor = colors.overspeed,
                 )
@@ -144,7 +145,7 @@ fun DriveCameraPreview(
                         ) {
                             AccentDot(color = colors.accent, size = 8.dp)
                             DriveText(
-                                text = "Connecting to ${feed.label}…",
+                                text = stringResource(R.string.camera_preview_connecting, feed.label),
                                 style = DriveTheme.typography.label,
                             )
                         }
@@ -204,24 +205,26 @@ private fun Camera2SurfacePreview(
     ) == PackageManager.PERMISSION_GRANTED
 
     if (cameraId.isNullOrBlank()) {
-        LaunchedEffect(feed.id) {
-            onStateChanged(CameraFeedState.Unavailable("No Camera2 device ID available for ${feed.label}."))
+        val noIdMsg = stringResource(R.string.camera_preview_no_device_id, feed.label)
+        LaunchedEffect(feed.id, noIdMsg) {
+            onStateChanged(CameraFeedState.Unavailable(noIdMsg))
         }
         CameraStatusCard(
-            title = "Camera Unavailable",
-            message = "No Camera2 device ID available for ${feed.label}.",
+            title = stringResource(R.string.camera_preview_unavailable_title),
+            message = noIdMsg,
             indicatorColor = DriveTheme.colors.overspeed,
         )
         return
     }
 
     if (!hasPermission) {
-        LaunchedEffect(feed.id) {
-            onStateChanged(CameraFeedState.Unavailable("Camera permission is required to preview ${feed.label}."))
+        val permReqMsg = stringResource(R.string.camera_preview_permission_required, feed.label)
+        LaunchedEffect(feed.id, permReqMsg) {
+            onStateChanged(CameraFeedState.Unavailable(permReqMsg))
         }
         CameraStatusCard(
-            title = "Camera Permission Required",
-            message = "Grant Camera permission to view ${feed.label}.",
+            title = stringResource(R.string.camera_preview_permission_title),
+            message = stringResource(R.string.camera_preview_permission_grant, feed.label),
             indicatorColor = DriveTheme.colors.warning,
         )
         return
@@ -302,13 +305,13 @@ private class Camera2PreviewController(
             opened = true
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            onStateChanged(CameraFeedState.Unavailable("Camera permission not granted for $label."))
+            onStateChanged(CameraFeedState.Unavailable(context.getString(R.string.camera_preview_permission_not_granted, label)))
             return
         }
 
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
         if (manager == null) {
-            onStateChanged(CameraFeedState.Unavailable("CameraManager service unavailable."))
+            onStateChanged(CameraFeedState.Unavailable(context.getString(R.string.camera_preview_manager_unavailable)))
             return
         }
 
@@ -350,29 +353,37 @@ private class Camera2PreviewController(
                         Log.w(CAMERA_PREVIEW_TAG, "Camera $cameraId disconnected")
                         runCatching { camera.close() }
                         synchronized(lock) { cameraDevice = null }
-                        onStateChanged(CameraFeedState.Unavailable("$label disconnected."))
+                        onStateChanged(CameraFeedState.Unavailable(context.getString(R.string.camera_preview_disconnected, label)))
                     }
 
                     override fun onError(camera: CameraDevice, error: Int) {
                         Log.e(CAMERA_PREVIEW_TAG, "Camera $cameraId error code=$error")
                         runCatching { camera.close() }
                         synchronized(lock) { cameraDevice = null }
-                        onStateChanged(CameraFeedState.Unavailable("$label error (code $error)."))
+                        onStateChanged(CameraFeedState.Unavailable(context.getString(R.string.camera_preview_error_code, label, error)))
                     }
                 },
                 bgHandler,
             )
         } catch (e: CameraAccessException) {
             Log.w(CAMERA_PREVIEW_TAG, "openCamera failed for $cameraId: ${e.message}")
-            onStateChanged(CameraFeedState.Unavailable("Failed to open $label: ${e.message ?: "access error"}"))
+            onStateChanged(
+                CameraFeedState.Unavailable(
+                    context.getString(
+                        R.string.camera_preview_open_failed,
+                        label,
+                        e.message ?: context.getString(R.string.camera_preview_access_error),
+                    ),
+                ),
+            )
             release()
         } catch (e: SecurityException) {
             Log.w(CAMERA_PREVIEW_TAG, "openCamera permission error for $cameraId: ${e.message}")
-            onStateChanged(CameraFeedState.Unavailable("Camera permission denied for $label."))
+            onStateChanged(CameraFeedState.Unavailable(context.getString(R.string.camera_preview_permission_denied, label)))
             release()
         } catch (e: IllegalArgumentException) {
             Log.w(CAMERA_PREVIEW_TAG, "Invalid camera ID $cameraId: ${e.message}")
-            onStateChanged(CameraFeedState.Unavailable("$label is no longer attached."))
+            onStateChanged(CameraFeedState.Unavailable(context.getString(R.string.camera_preview_detached, label)))
             release()
         }
     }
@@ -401,14 +412,23 @@ private class Camera2PreviewController(
                         ),
                     )
                 } catch (e: CameraAccessException) {
-                    onStateChanged(CameraFeedState.Unavailable("Preview stream failed: ${e.message}"))
+                    onStateChanged(
+                        CameraFeedState.Unavailable(
+                            context.getString(
+                                R.string.camera_preview_stream_failed,
+                                e.message ?: context.getString(R.string.camera_preview_access_error),
+                            ),
+                        ),
+                    )
                 } catch (e: IllegalStateException) {
-                    onStateChanged(CameraFeedState.Unavailable("Camera session closed unexpectedly."))
+                    onStateChanged(CameraFeedState.Unavailable(context.getString(R.string.camera_preview_session_closed)))
                 }
             }
 
             override fun onConfigureFailed(session: CameraCaptureSession) {
-                onStateChanged(CameraFeedState.Unavailable("Could not configure capture session for $label."))
+                onStateChanged(
+                    CameraFeedState.Unavailable(context.getString(R.string.camera_preview_session_config_failed, label)),
+                )
             }
         }
 
@@ -426,9 +446,16 @@ private class Camera2PreviewController(
                 camera.createCaptureSession(listOf(surface), callback, bgHandler)
             }
         } catch (e: CameraAccessException) {
-            onStateChanged(CameraFeedState.Unavailable("Camera session error: ${e.message}"))
+            onStateChanged(
+                CameraFeedState.Unavailable(
+                    context.getString(
+                        R.string.camera_preview_session_error,
+                        e.message ?: context.getString(R.string.camera_preview_access_error),
+                    ),
+                ),
+            )
         } catch (e: IllegalStateException) {
-            onStateChanged(CameraFeedState.Unavailable("Camera device closed before session start."))
+            onStateChanged(CameraFeedState.Unavailable(context.getString(R.string.camera_preview_closed_before_start)))
         }
     }
 
@@ -484,7 +511,7 @@ private fun RtspMedia3Preview(
             currentOnStateChanged(CameraFeedState.Unavailable(validation.reason))
         }
         CameraStatusCard(
-            title = "Invalid RTSP Stream",
+            title = stringResource(R.string.camera_preview_rtsp_invalid_title),
             message = validation.reason,
             indicatorColor = DriveTheme.colors.overspeed,
         )
@@ -534,7 +561,9 @@ private fun RtspMedia3Preview(
                     }
 
                     Player.STATE_ENDED -> currentOnStateChanged(
-                        CameraFeedState.Unavailable("RTSP stream ended (${validation.maskedUrl})."),
+                        CameraFeedState.Unavailable(
+                            context.getString(R.string.camera_preview_rtsp_ended, validation.maskedUrl),
+                        ),
                     )
 
                     Player.STATE_IDLE -> Unit
@@ -558,7 +587,11 @@ private fun RtspMedia3Preview(
                 Log.w(CAMERA_PREVIEW_TAG, "RTSP error on ${validation.maskedUrl}: ${error.errorCodeName}")
                 currentOnStateChanged(
                     CameraFeedState.Unavailable(
-                        "RTSP connection failed (${error.errorCodeName}): ${validation.maskedUrl}",
+                        context.getString(
+                            R.string.camera_preview_rtsp_failed,
+                            error.errorCodeName,
+                            validation.maskedUrl,
+                        ),
                     ),
                 )
             }

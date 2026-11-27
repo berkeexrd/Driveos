@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -90,18 +91,18 @@ internal fun CustomizationEditorOverlay(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         DriveIcon(DriveGlyph.LAYOUT, contentDescription = null, tint = c.accent, size = 28.dp)
-                        Text("Customize Layout", style = DriveTheme.typography.title, color = c.textPrimary)
+                        Text(stringResource(R.string.custom_title), style = DriveTheme.typography.title, color = c.textPrimary)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         DriveButton(
-                            text = "Reset Default",
+                            text = stringResource(R.string.custom_reset_default),
                             glyph = DriveGlyph.RESET,
                             style = DriveButtonStyle.SECONDARY,
                             enabled = editable,
                             onClick = { onEvent(DashboardEvent.ResetArrangement(mode)) },
                         )
                         DriveButton(
-                            text = "Done",
+                            text = stringResource(R.string.custom_done),
                             glyph = DriveGlyph.CHECK,
                             style = DriveButtonStyle.PRIMARY,
                             onClick = { onEvent(DashboardEvent.CloseCustomization) },
@@ -113,7 +114,7 @@ internal fun CustomizationEditorOverlay(
                 SegmentedChoice(
                     options = LayoutMode.entries,
                     selected = mode,
-                    label = { it.displayName() },
+                    label = { it.localizedLabel() },
                     onSelect = { onEvent(DashboardEvent.SelectCustomizationMode(it)) },
                 )
 
@@ -136,7 +137,7 @@ internal fun CustomizationEditorOverlay(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SectionHeader("Visible Widgets (Long-press drag or Up/Down to reorder)")
+                    SectionHeader(stringResource(R.string.custom_visible_widgets_header))
 
                     val visibleList = arrangement.orderedVisibleWidgets
                     val rowHeightPx = with(LocalDensity.current) { 74.dp.toPx() }
@@ -145,6 +146,7 @@ internal fun CustomizationEditorOverlay(
 
                     visibleList.forEachIndexed { index, widget ->
                         val isDragging = draggingIndex == index
+                        val widgetLabel = widget.localizedLabel()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -188,32 +190,40 @@ internal fun CustomizationEditorOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            DriveIcon(DriveGlyph.DRAG_HANDLE, contentDescription = "Drag handle", tint = c.textMuted)
+                            DriveIcon(
+                                DriveGlyph.DRAG_HANDLE,
+                                contentDescription = stringResource(R.string.custom_drag_handle_desc),
+                                tint = c.textMuted,
+                            )
                             Column(Modifier.weight(1f)) {
-                                Text(widget.displayName(), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+                                Text(widgetLabel, style = DriveTheme.typography.labelLarge, color = c.textPrimary)
                                 Text(
-                                    if (widget.isEssential) "Essential · always visible" else "Priority #${index + 1}",
+                                    if (widget.isEssential) {
+                                        stringResource(R.string.custom_essential_always_visible)
+                                    } else {
+                                        stringResource(R.string.custom_priority_rank, index + 1)
+                                    },
                                     style = DriveTheme.typography.labelSmall,
                                     color = if (widget.isEssential) c.accent else c.textMuted,
                                 )
                             }
                             DriveIconButton(
                                 glyph = DriveGlyph.ARROW_UP,
-                                contentDescription = "Move ${widget.displayName()} up",
+                                contentDescription = stringResource(R.string.custom_move_up_desc, widgetLabel),
                                 enabled = editable && index > 0,
                                 onClick = { onEvent(DashboardEvent.MoveWidget(mode, index, index - 1)) },
                                 size = 48.dp,
                             )
                             DriveIconButton(
                                 glyph = DriveGlyph.ARROW_DOWN,
-                                contentDescription = "Move ${widget.displayName()} down",
+                                contentDescription = stringResource(R.string.custom_move_down_desc, widgetLabel),
                                 enabled = editable && index < visibleList.lastIndex,
                                 onClick = { onEvent(DashboardEvent.MoveWidget(mode, index, index + 1)) },
                                 size = 48.dp,
                             )
                             DriveIconButton(
                                 glyph = DriveGlyph.EYE_OFF,
-                                contentDescription = "Hide ${widget.displayName()}",
+                                contentDescription = stringResource(R.string.custom_hide_desc, widgetLabel),
                                 enabled = editable && !widget.isEssential,
                                 onClick = { onEvent(DashboardEvent.ToggleWidgetVisibility(mode, widget, visible = false)) },
                                 size = 48.dp,
@@ -223,7 +233,7 @@ internal fun CustomizationEditorOverlay(
 
                     if (arrangement.hidden.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
-                        SectionHeader("Hidden Widgets")
+                        SectionHeader(stringResource(R.string.custom_hidden_widgets_header))
                         arrangement.hidden.sortedBy { it.ordinal }.forEach { widget ->
                             Row(
                                 modifier = Modifier
@@ -234,9 +244,9 @@ internal fun CustomizationEditorOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(widget.displayName(), style = DriveTheme.typography.labelLarge, color = c.textSecondary)
+                                Text(widget.localizedLabel(), style = DriveTheme.typography.labelLarge, color = c.textSecondary)
                                 DriveButton(
-                                    text = "Show",
+                                    text = stringResource(R.string.custom_show),
                                     glyph = DriveGlyph.EYE,
                                     style = DriveButtonStyle.SECONDARY,
                                     enabled = editable,
@@ -268,24 +278,28 @@ private fun MiniatureLayoutPreview(
         when (mode) {
             LayoutMode.ULTRA_WIDE -> {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PreviewZoneBox("Info", Modifier.width(84.dp).fillMaxHeight(), active = true)
+                    PreviewZoneBox(stringResource(R.string.custom_preview_info), Modifier.width(84.dp).fillMaxHeight(), active = true)
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
-                                PreviewZoneBox("Clock", Modifier.width(64.dp).height(22.dp))
+                                PreviewZoneBox(stringResource(R.string.custom_preview_clock), Modifier.width(64.dp).height(22.dp))
                             }
                             if (arrangement.isVisible(DashboardWidget.SEARCH_BAR)) {
-                                PreviewZoneBox("Search", Modifier.width(80.dp).height(22.dp))
+                                PreviewZoneBox(stringResource(R.string.custom_preview_search), Modifier.width(80.dp).height(22.dp))
                             }
                         }
-                        PreviewZoneBox("Dock", Modifier.fillMaxWidth(0.75f).height(24.dp).align(Alignment.CenterHorizontally), active = true)
+                        PreviewZoneBox(
+                            stringResource(R.string.custom_preview_dock),
+                            Modifier.fillMaxWidth(0.75f).height(24.dp).align(Alignment.CenterHorizontally),
+                            active = true,
+                        )
                     }
                     Column(Modifier.width(96.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         val rightWidgets = arrangement.orderedVisibleWidgets.filter {
                             it == DashboardWidget.MEDIA_PLAYER || it == DashboardWidget.QUICK_CALLS || it == DashboardWidget.MESSAGES
                         }.take(3)
                         rightWidgets.forEach { w ->
-                            PreviewZoneBox(w.shortLabel(), Modifier.fillMaxWidth().weight(1f))
+                            PreviewZoneBox(w.localizedShortLabel(), Modifier.fillMaxWidth().weight(1f))
                         }
                     }
                 }
@@ -294,40 +308,67 @@ private fun MiniatureLayoutPreview(
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.fillMaxWidth().weight(0.55f)) {
                         if (arrangement.isVisible(DashboardWidget.SEARCH_BAR)) {
-                            PreviewZoneBox("Search / Clock", Modifier.fillMaxWidth().height(20.dp).align(Alignment.TopCenter))
+                            PreviewZoneBox(
+                                stringResource(R.string.custom_preview_search_clock),
+                                Modifier.fillMaxWidth().height(20.dp).align(Alignment.TopCenter),
+                            )
                         }
-                        Text("Map", style = DriveTheme.typography.labelSmall, color = c.textMuted, modifier = Modifier.align(Alignment.Center))
+                        Text(
+                            stringResource(R.string.custom_preview_map),
+                            style = DriveTheme.typography.labelSmall,
+                            color = c.textMuted,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
                     }
                     Row(Modifier.fillMaxWidth().weight(0.25f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PreviewZoneBox("Info", Modifier.weight(1f).fillMaxHeight(), active = true)
+                        PreviewZoneBox(stringResource(R.string.custom_preview_info), Modifier.weight(1f).fillMaxHeight(), active = true)
                         if (arrangement.isVisible(DashboardWidget.MEDIA_PLAYER)) {
-                            PreviewZoneBox("Media", Modifier.weight(1f).fillMaxHeight())
+                            PreviewZoneBox(stringResource(R.string.custom_preview_media), Modifier.weight(1f).fillMaxHeight())
                         }
                     }
-                    PreviewZoneBox("Dock", Modifier.fillMaxWidth().height(20.dp), active = true)
+                    PreviewZoneBox(stringResource(R.string.custom_preview_dock), Modifier.fillMaxWidth().height(20.dp), active = true)
                 }
             }
             LayoutMode.COMPACT_LANDSCAPE -> {
                 Box(Modifier.fillMaxSize()) {
-                    PreviewZoneBox("Compact Info", Modifier.width(100.dp).height(58.dp).align(Alignment.TopStart), active = true)
+                    PreviewZoneBox(
+                        stringResource(R.string.custom_preview_compact_info),
+                        Modifier.width(100.dp).height(58.dp).align(Alignment.TopStart),
+                        active = true,
+                    )
                     if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
-                        PreviewZoneBox("Clock", Modifier.width(64.dp).height(22.dp).align(Alignment.TopEnd))
+                        PreviewZoneBox(stringResource(R.string.custom_preview_clock), Modifier.width(64.dp).height(22.dp).align(Alignment.TopEnd))
                     }
-                    PreviewZoneBox("Dock", Modifier.fillMaxWidth(0.7f).height(22.dp).align(Alignment.BottomCenter), active = true)
+                    PreviewZoneBox(
+                        stringResource(R.string.custom_preview_dock),
+                        Modifier.fillMaxWidth(0.7f).height(22.dp).align(Alignment.BottomCenter),
+                        active = true,
+                    )
                 }
             }
             LayoutMode.STANDARD_LANDSCAPE -> {
                 Box(Modifier.fillMaxSize()) {
-                    PreviewZoneBox("Info Panel", Modifier.width(96.dp).fillMaxHeight(0.72f).align(Alignment.TopStart), active = true)
+                    PreviewZoneBox(
+                        stringResource(R.string.custom_preview_info_panel),
+                        Modifier.width(96.dp).fillMaxHeight(0.72f).align(Alignment.TopStart),
+                        active = true,
+                    )
                     if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
-                        PreviewZoneBox("Clock", Modifier.width(64.dp).height(22.dp).align(Alignment.TopCenter))
+                        PreviewZoneBox(stringResource(R.string.custom_preview_clock), Modifier.width(64.dp).height(22.dp).align(Alignment.TopCenter))
                     }
                     if (arrangement.isVisible(DashboardWidget.SEARCH_BAR)) {
-                        PreviewZoneBox("Where to?", Modifier.width(96.dp).height(22.dp).align(Alignment.TopEnd))
+                        PreviewZoneBox(stringResource(R.string.dashboard_where_to), Modifier.width(96.dp).height(22.dp).align(Alignment.TopEnd))
                     }
-                    PreviewZoneBox("Dock", Modifier.width(160.dp).height(22.dp).align(Alignment.BottomCenter), active = true)
+                    PreviewZoneBox(
+                        stringResource(R.string.custom_preview_dock),
+                        Modifier.width(160.dp).height(22.dp).align(Alignment.BottomCenter),
+                        active = true,
+                    )
                     if (arrangement.isVisible(DashboardWidget.MEDIA_PLAYER)) {
-                        PreviewZoneBox("Mini Player", Modifier.width(96.dp).height(28.dp).align(Alignment.BottomEnd))
+                        PreviewZoneBox(
+                            stringResource(R.string.custom_preview_mini_player),
+                            Modifier.width(96.dp).height(28.dp).align(Alignment.BottomEnd),
+                        )
                     }
                 }
             }
@@ -348,25 +389,4 @@ private fun PreviewZoneBox(label: String, modifier: Modifier = Modifier, active:
     ) {
         Text(label, style = DriveTheme.typography.labelSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-}
-
-private fun DashboardWidget.displayName(): String = when (this) {
-    DashboardWidget.INFO_PANEL -> "Info Panel (Speed & Turn)"
-    DashboardWidget.STATUS_PILL -> "Status Pill (Clock & Temp)"
-    DashboardWidget.SEARCH_BAR -> "Search Trigger"
-    DashboardWidget.QUICK_DESTINATIONS -> "Home & Work Chips"
-    DashboardWidget.MEDIA_PLAYER -> "Mini Media Player"
-    DashboardWidget.DOCK -> "Bottom Dock"
-    DashboardWidget.QUICK_CALLS -> "Quick Calls"
-    DashboardWidget.MESSAGES -> "Messages"
-    DashboardWidget.VEHICLE_GAUGES -> "Vehicle OBD Gauges"
-    DashboardWidget.SPEED_ALERT -> "Speed Limit Alert"
-}
-
-private fun DashboardWidget.shortLabel(): String = when (this) {
-    DashboardWidget.MEDIA_PLAYER -> "Media"
-    DashboardWidget.QUICK_CALLS -> "Calls"
-    DashboardWidget.MESSAGES -> "Msgs"
-    DashboardWidget.VEHICLE_GAUGES -> "OBD"
-    else -> displayName()
 }

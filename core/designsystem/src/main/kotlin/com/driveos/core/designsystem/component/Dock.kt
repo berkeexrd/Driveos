@@ -21,11 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.driveos.core.designsystem.R
 import com.driveos.core.designsystem.focus.driveFocusRing
 import com.driveos.core.designsystem.focus.driveFocusable
 import com.driveos.core.designsystem.glass.glassSurface
@@ -44,7 +46,7 @@ fun DockDestination.glyph(): DriveGlyph = when (this) {
     DockDestination.SETTINGS -> DriveGlyph.SETTINGS
 }
 
-/** Default English label for a dock destination. */
+/** Default English label for a dock destination (non-Composable callers). */
 fun DockDestination.label(): String = when (this) {
     DockDestination.NAVIGATION -> "Navigation"
     DockDestination.MEDIA -> "Media"
@@ -53,6 +55,18 @@ fun DockDestination.label(): String = when (this) {
     DockDestination.CAMERA -> "Camera"
     DockDestination.APPS -> "Apps"
     DockDestination.SETTINGS -> "Settings"
+}
+
+/** Localized label for a dock destination in Compose UI. */
+@Composable
+fun DockDestination.localizedDockLabel(): String = when (this) {
+    DockDestination.NAVIGATION -> stringResource(R.string.ds_dock_navigation)
+    DockDestination.MEDIA -> stringResource(R.string.ds_dock_media)
+    DockDestination.PHONE -> stringResource(R.string.ds_dock_phone)
+    DockDestination.VEHICLE -> stringResource(R.string.ds_dock_vehicle)
+    DockDestination.CAMERA -> stringResource(R.string.ds_dock_camera)
+    DockDestination.APPS -> stringResource(R.string.ds_dock_apps)
+    DockDestination.SETTINGS -> stringResource(R.string.ds_dock_settings)
 }
 
 /**
@@ -84,6 +98,7 @@ fun Dock(
     ) {
         destinations.forEach { dest ->
             val isActive = dest == selected
+            val destLabel = dest.localizedDockLabel()
             Column(
                 Modifier
                     .defaultMinSize(minWidth = d.dockTarget, minHeight = d.dockTarget)
@@ -93,7 +108,7 @@ fun Dock(
                     .driveFocusable(
                         itemShape,
                         role = Role.Tab,
-                        onClickLabel = dest.label(),
+                        onClickLabel = destLabel,
                         onLongClick = onLongPress,
                         onClick = { onSelect(dest) },
                     )
@@ -103,13 +118,13 @@ fun Dock(
             ) {
                 DriveIcon(
                     dest.glyph(),
-                    contentDescription = if (showLabels) null else dest.label(),
+                    contentDescription = if (showLabels) null else destLabel,
                     tint = if (isActive) c.textPrimary else c.textSecondary,
                     size = d.dockIconSize,
                 )
                 if (showLabels) {
                     Text(
-                        dest.label(),
+                        destLabel,
                         style = DriveTheme.typography.labelSmall,
                         color = if (isActive) c.textPrimary else c.textMuted,
                         maxLines = 1,
@@ -174,7 +189,7 @@ fun DriveSwitchRow(
 fun <T> SegmentedChoice(
     options: List<T>,
     selected: T,
-    label: (T) -> String,
+    label: @Composable (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,

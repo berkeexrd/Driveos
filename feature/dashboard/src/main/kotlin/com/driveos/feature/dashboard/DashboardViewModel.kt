@@ -1,5 +1,6 @@
 package com.driveos.feature.dashboard
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
@@ -366,7 +367,7 @@ class DashboardViewModel @Inject constructor(
             DashboardEvent.TriggerVoice -> viewModelScope.launch {
                 val triggered = voiceAssistant.trigger()
                 if (!triggered) {
-                    showBanner("Voice assistant unavailable on this device")
+                    showBanner(R.string.banner_voice_unavailable)
                 }
             }
             is DashboardEvent.SubmitVoiceTranscript -> viewModelScope.launch {
@@ -385,7 +386,7 @@ class DashboardViewModel @Inject constructor(
             }
             is DashboardEvent.UpdateSearchQuery -> {
                 if (!drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
-                    showBanner("Keyboard locked while moving — use Home, Work, or Favorites")
+                    showBanner(R.string.banner_keyboard_locked)
                     return
                 }
                 overlayState.update { it.copy(searchQuery = event.query, searchError = null) }
@@ -399,7 +400,7 @@ class DashboardViewModel @Inject constructor(
             }
             is DashboardEvent.SaveDestination -> viewModelScope.launch {
                 destinationRepository.save(event.destination)
-                showBanner("Saved ${event.destination.label}")
+                showBanner(R.string.banner_saved_destination, event.destination.label)
             }
             is DashboardEvent.RemoveDestination -> viewModelScope.launch {
                 destinationRepository.remove(event.destinationId)
@@ -441,12 +442,12 @@ class DashboardViewModel @Inject constructor(
             }
             is DashboardEvent.ReplyMessage -> {
                 if (!drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
-                    showBanner("Message replies are locked while moving")
+                    showBanner(R.string.banner_replies_locked)
                     return
                 }
                 viewModelScope.launch {
                     val sent = commsRepository.reply(event.key, event.text)
-                    if (!sent) showBanner("Quick reply not supported by this notification")
+                    if (!sent) showBanner(R.string.banner_quick_reply_unsupported)
                 }
             }
             is DashboardEvent.UpdateNotificationFilterPolicy -> {
@@ -460,7 +461,10 @@ class DashboardViewModel @Inject constructor(
             }
             is DashboardEvent.ConnectObd -> viewModelScope.launch {
                 val result = obdRepository.connect(event.device)
-                result.onFailure { showBanner(it.message ?: "OBD connection failed") }
+                result.onFailure { err ->
+                    val msg = err.message
+                    if (msg.isNullOrBlank()) showBanner(R.string.banner_obd_failed) else showBanner(msg)
+                }
             }
             DashboardEvent.DisconnectObd -> viewModelScope.launch {
                 obdRepository.disconnect()
@@ -476,9 +480,10 @@ class DashboardViewModel @Inject constructor(
                 )
                 result.onSuccess { feed ->
                     cameraRepository.selectFeed(feed.id)
-                    showBanner("Added camera ${feed.label}")
+                    showBanner(R.string.banner_camera_added, feed.label)
                 }.onFailure { err ->
-                    showBanner(err.message ?: "Invalid RTSP stream URL")
+                    val msg = err.message
+                    if (msg.isNullOrBlank()) showBanner(R.string.banner_rtsp_invalid) else showBanner(msg)
                 }
             }
             is DashboardEvent.RemoveRtspCamera -> {
@@ -537,7 +542,7 @@ class DashboardViewModel @Inject constructor(
                 viewModelScope.launch {
                     val created = profileRepository.create(name, event.vehicleName.trim())
                     profileRepository.setActive(created.id)
-                    showBanner("Switched to profile ${created.name}")
+                    showBanner(R.string.banner_profile_switched, created.name)
                 }
             }
             is DashboardEvent.SelectProfile -> {
@@ -548,7 +553,10 @@ class DashboardViewModel @Inject constructor(
                 if (!requireSettingsUnlocked()) return
                 viewModelScope.launch {
                     profileRepository.delete(event.profileId)
-                        .onFailure { showBanner(it.message ?: "Cannot delete the last profile") }
+                        .onFailure { err ->
+                            val msg = err.message
+                            if (msg.isNullOrBlank()) showBanner(R.string.banner_cannot_delete_last_profile) else showBanner(msg)
+                        }
                 }
             }
             is DashboardEvent.ImportProfiles -> {
@@ -556,10 +564,15 @@ class DashboardViewModel @Inject constructor(
                 viewModelScope.launch {
                     profileRepository.importJson(event.json, event.mode)
                         .onSuccess { summary ->
-                            showBanner("Imported ${summary.profilesImported} profiles, ${summary.destinationsImported} places")
+                            showBanner(
+                                R.string.banner_profiles_imported,
+                                summary.profilesImported,
+                                summary.destinationsImported,
+                            )
                         }
                         .onFailure { err ->
-                            showBanner(err.message ?: "Profile import failed")
+                            val msg = err.message
+                            if (msg.isNullOrBlank()) showBanner(R.string.banner_import_failed) else showBanner(msg)
                         }
                 }
             }
@@ -632,7 +645,7 @@ class DashboardViewModel @Inject constructor(
 
     private fun handleSubmitSearch() {
         if (!drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
-            showBanner("Search keyboard locked while moving")
+            showBanner(R.string.banner_search_keyboard_locked)
             return
         }
         val query = overlayState.value.searchQuery.trim()
@@ -646,14 +659,15 @@ class DashboardViewModel @Inject constructor(
                     it.copy(
                         isSearching = false,
                         searchResults = hits,
-                        searchError = if (hits.isEmpty()) "No matching places found" else null,
+                        searchError = if (hits.isEmpty()) UiText.Resource(R.string.banner_no_places_found) else null,
                     )
                 }
             }.onFailure { err ->
                 overlayState.update {
                     it.copy(
                         isSearching = false,
-                        searchError = err.message ?: "Search unavailable",
+                        searchError = err.message?.takeIf { m -> m.isNotBlank() }?.let { m -> UiText.Dynamic(m) }
+                            ?: UiText.Resource(R.string.banner_search_unavailable),
                     )
                 }
             }
@@ -667,7 +681,8 @@ class DashboardViewModel @Inject constructor(
             result.onSuccess {
                 overlayState.update { it.copy(activeDockOverlay = null) }
             }.onFailure { err ->
-                showBanner(err.message ?: "Unable to start route")
+                val msg = err.message
+                if (msg.isNullOrBlank()) showBanner(R.string.banner_route_failed) else showBanner(msg)
             }
         } else {
             when (val handoff = navigationHandoff.launch(destination, targetApp)) {
@@ -675,7 +690,7 @@ class DashboardViewModel @Inject constructor(
                     destinationRepository.recordRecent(destination)
                     overlayState.update { it.copy(activeDockOverlay = null) }
                 }
-                is HandoffResult.AppNotInstalled -> showBanner("${targetApp.name} is not installed")
+                is HandoffResult.AppNotInstalled -> showBanner(R.string.banner_nav_app_not_installed, targetApp)
                 is HandoffResult.Failed -> showBanner(handoff.message)
             }
         }
@@ -683,14 +698,18 @@ class DashboardViewModel @Inject constructor(
 
     private fun requireSettingsUnlocked(): Boolean {
         if (!drivingStateRepository.uxRestrictions.value.settingsEditingAllowed) {
-            showBanner("Settings locked while moving — park to edit")
+            showBanner(R.string.banner_settings_locked)
             return false
         }
         return true
     }
 
     private fun showBanner(message: String) {
-        overlayState.update { it.copy(bannerMessage = message) }
+        overlayState.update { it.copy(bannerMessage = UiText.Dynamic(message)) }
+    }
+
+    private fun showBanner(@StringRes resId: Int, vararg args: Any) {
+        overlayState.update { it.copy(bannerMessage = UiText.Resource(resId, args.toList())) }
     }
 
     companion object {

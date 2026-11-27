@@ -120,9 +120,18 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
                     } ?: error("Cannot open output stream")
                 }
             }.onSuccess {
-                viewModel.onEvent(DashboardEvent.ReportBackupMessage("Profiles exported successfully"))
+                viewModel.onEvent(
+                    DashboardEvent.ReportBackupMessage(context.getString(R.string.banner_profiles_exported)),
+                )
             }.onFailure { err ->
-                viewModel.onEvent(DashboardEvent.ReportBackupMessage("Export failed: ${err.message ?: "unknown"}"))
+                viewModel.onEvent(
+                    DashboardEvent.ReportBackupMessage(
+                        context.getString(
+                            R.string.banner_export_failed,
+                            err.message ?: context.getString(R.string.common_unknown),
+                        ),
+                    ),
+                )
             }
         }
     }
@@ -139,7 +148,14 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
             }.onSuccess { json ->
                 viewModel.onEvent(DashboardEvent.ImportProfiles(json, pendingImportMode))
             }.onFailure { err ->
-                viewModel.onEvent(DashboardEvent.ReportBackupMessage("Import failed: ${err.message ?: "unknown"}"))
+                viewModel.onEvent(
+                    DashboardEvent.ReportBackupMessage(
+                        context.getString(
+                            R.string.banner_import_failed_reason,
+                            err.message ?: context.getString(R.string.common_unknown),
+                        ),
+                    ),
+                )
             }
         }
     }
@@ -164,7 +180,11 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
                             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             context.startActivity(launch)
                         } else {
-                            viewModel.onEvent(DashboardEvent.ReportBackupMessage("Unable to launch $pkg"))
+                            viewModel.onEvent(
+                                DashboardEvent.ReportBackupMessage(
+                                    context.getString(R.string.banner_app_launch_failed, pkg),
+                                ),
+                            )
                         }
                     }
                 },

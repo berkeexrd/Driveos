@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.driveos.core.designsystem.component.AccentDot
 import com.driveos.core.designsystem.component.DriveText
 import com.driveos.core.designsystem.glass.GlassPanel
 import com.driveos.core.designsystem.theme.DriveTheme
+import com.driveos.core.projection.R
 
 /**
  * Provides the Compose UI tree rendered into the B1 `VirtualDisplay` `Presentation`.
@@ -47,11 +49,11 @@ object DefaultProjectionContentProvider : ProjectionContentProvider {
                     ) {
                         AccentDot(size = 10.dp)
                         DriveText(
-                            text = "DriveOS Projection Active",
+                            text = stringResource(R.string.projection_default_active_title),
                             style = DriveTheme.typography.title,
                         )
                         DriveText(
-                            text = "Virtual Display ${widthDp}×${heightDp} dp",
+                            text = stringResource(R.string.projection_default_virtual_display, widthDp, heightDp),
                             style = DriveTheme.typography.label,
                             color = DriveTheme.colors.textSecondary,
                         )

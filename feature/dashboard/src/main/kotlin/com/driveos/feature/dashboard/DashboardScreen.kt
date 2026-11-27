@@ -301,7 +301,7 @@ fun DashboardScreen(
                         }
 
                         // Transient banner (lockout warnings, backup results, handoff status).
-                        val banner = uiState.overlay.bannerMessage
+                        val banner = uiState.overlay.bannerMessage?.asString()
                         if (banner != null) {
                             StatusToastBanner(
                                 message = banner,
@@ -915,7 +915,12 @@ internal fun DashboardInfoPanel(
                             uiState.units.speed,
                         )
                         Text(
-                            text = "${DashboardFormatters.formatEtaMinutes(activeNav.etaSeconds)} min · $remDist $remUnit",
+                            text = stringResource(
+                                R.string.dashboard_eta_dist_inline,
+                                DashboardFormatters.formatEtaMinutes(activeNav.etaSeconds),
+                                remDist,
+                                remUnit,
+                            ),
                             style = DriveTheme.typography.labelLarge,
                             color = c.textSecondary,
                             maxLines = 1,
@@ -968,7 +973,7 @@ internal fun DashboardInfoPanel(
             }
 
             ThermalFooter(
-                text = uiState.thermalFooterText,
+                text = uiState.localizedThermalFooterText(),
                 warning = uiState.isThermalWarning,
             )
         }
@@ -1022,11 +1027,11 @@ private fun QuickChipsRow(
     val homeEta = uiState.quickEtas
         .firstOrNull { it.destination.kind == DestinationKind.HOME }
         ?.etaMinutes
-        ?.let { "$it min" }
+        ?.let { stringResource(R.string.dashboard_eta_min_short, it) }
     val workEta = uiState.quickEtas
         .firstOrNull { it.destination.kind == DestinationKind.WORK }
         ?.etaMinutes
-        ?.let { "$it min" }
+        ?.let { stringResource(R.string.dashboard_eta_min_short, it) }
 
     Row(
         modifier = modifier,
@@ -1255,9 +1260,16 @@ private fun VehicleGaugesMiniCard(
             val reading = uiState.latestObdReading
             if (uiState.obdConnection is ObdConnectionState.Connected && reading != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("RPM: ${reading.rpm ?: "—"}", style = DriveTheme.typography.label, color = c.textPrimary)
                     Text(
-                        "Coolant: ${reading.coolantTempC?.let { DashboardFormatters.formatTemperature(it.toFloat(), uiState.units.temperature) } ?: "—"}",
+                        stringResource(R.string.dashboard_obd_rpm, reading.rpm?.toString() ?: "—"),
+                        style = DriveTheme.typography.label,
+                        color = c.textPrimary,
+                    )
+                    Text(
+                        stringResource(
+                            R.string.dashboard_obd_coolant,
+                            reading.coolantTempC?.let { DashboardFormatters.formatTemperature(it.toFloat(), uiState.units.temperature) } ?: "—",
+                        ),
                         style = DriveTheme.typography.label,
                         color = c.textSecondary,
                     )

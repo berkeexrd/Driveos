@@ -15,6 +15,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import com.driveos.core.projection.R
 import com.driveos.core.projection.capture.ProjectionCaptureMode
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -50,7 +51,8 @@ class ProjectionSourceService : Service() {
                 val modeName = intent?.getStringExtra(EXTRA_CAPTURE_MODE)
                 val mode = ProjectionCaptureMode.entries.firstOrNull { it.name == modeName }
                     ?: ProjectionCaptureMode.VIRTUAL_DISPLAY_B1
-                val statusText = intent?.getStringExtra(EXTRA_STATUS) ?: "Projecting DriveOS to head unit"
+                val statusText = intent?.getStringExtra(EXTRA_STATUS)
+                    ?: getString(R.string.projection_service_default_status)
                 val notification = buildNotification(statusText)
                 val fgType = foregroundTypeFor(mode)
                 try {
@@ -83,10 +85,10 @@ class ProjectionSourceService : Service() {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "DriveOS Projection",
+                getString(R.string.projection_service_channel_name),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Active phone-to-head-unit projection session"
+                description = getString(R.string.projection_service_channel_desc)
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -100,11 +102,11 @@ class ProjectionSourceService : Service() {
         val stopPi = PendingIntent.getService(this, 1, stopIntent, flags)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("DriveOS Projection")
+            .setContentTitle(getString(R.string.projection_service_channel_name))
             .setContentText(status)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(0, "Stop", stopPi)
+            .addAction(0, getString(R.string.projection_service_stop), stopPi)
             .build()
     }
 

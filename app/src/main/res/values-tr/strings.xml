@@ -5,6 +5,8 @@
     <string name="nav_fgs_channel_desc">DriveOS navigasyonu sırasında devam eden rota durumu</string>
     <string name="nav_fgs_routing_title">Rota hesaplanıyor…</string>
     <string name="nav_fgs_active_title">%1$s hedefine yönlendiriliyor</string>
+    <string name="nav_fgs_subtitle">%1$d dk · %2$s</string>
+    <string name="nav_fgs_subtitle_with_street">%1$d dk · %2$s · %3$s</string>
     <string name="nav_fgs_stop_action">Durdur</string>
 
     <!-- Onboarding -->

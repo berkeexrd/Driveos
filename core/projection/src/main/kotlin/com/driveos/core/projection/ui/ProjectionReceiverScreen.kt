@@ -34,6 +34,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.driveos.core.designsystem.component.AccentDot
@@ -49,6 +50,7 @@ import com.driveos.core.model.ProjectionInputEvent
 import com.driveos.core.model.ProjectionSessionState
 import com.driveos.core.model.ProjectionTransport
 import com.driveos.core.model.TouchAction
+import com.driveos.core.projection.R
 import com.driveos.core.projection.capture.TouchCoordinateMapper
 import com.driveos.core.projection.session.ProjectionReceiverImpl
 import com.driveos.core.projection.transport.TransportAvailability
@@ -235,12 +237,16 @@ fun ProjectionReceiverScreen(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DriveButton(
-                        text = if (showStatsOverlay) "Hide Stats" else "Stats",
+                        text = if (showStatsOverlay) {
+                            stringResource(R.string.projection_receiver_hide_stats)
+                        } else {
+                            stringResource(R.string.projection_receiver_show_stats)
+                        },
                         style = DriveButtonStyle.SECONDARY,
                         onClick = { showStatsOverlay = !showStatsOverlay },
                     )
                     DriveButton(
-                        text = "Disconnect",
+                        text = stringResource(R.string.projection_receiver_disconnect),
                         style = DriveButtonStyle.DANGER,
                         onClick = { scope.launch { receiver.stop() } },
                     )
@@ -250,7 +256,7 @@ fun ProjectionReceiverScreen(
                         stats = stats,
                         config = streamConfig,
                         latencyEstimate = latencyEstimate,
-                        latencyLabel = "Decode",
+                        latencyLabel = stringResource(R.string.projection_stat_decode),
                     )
                 }
             }
@@ -272,11 +278,11 @@ fun ProjectionReceiverScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         AccentDot(color = if (isConnecting) colors.accent else colors.textMuted, size = 10.dp)
-                        DriveText("DriveOS Projection Receiver", style = typography.title)
+                        DriveText(stringResource(R.string.projection_receiver_title), style = typography.title)
                     }
                     DriveText(statusMessage, style = typography.label, color = colors.textSecondary, maxLines = 2)
 
-                    SectionHeader("Receive Transport")
+                    SectionHeader(stringResource(R.string.projection_receiver_transport_header))
                     ProjectionTransport.entries.forEach { transport ->
                         val avail = receiver.transportAvailability(transport)
                         val picked = selectedTransport == transport
@@ -308,7 +314,7 @@ fun ProjectionReceiverScreen(
                         }
                     }
 
-                    SectionHeader("Link Encryption (Optional)")
+                    SectionHeader(stringResource(R.string.projection_encryption_header))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -317,9 +323,12 @@ fun ProjectionReceiverScreen(
                         Column(Modifier.weight(1f)) {
                             DriveText(
                                 text = if (pairingPin != null) {
-                                    "AES-256-GCM PIN: ${pairingPin!!.chunked(3).joinToString(" ")}"
+                                    stringResource(
+                                        R.string.projection_receiver_pin_display,
+                                        pairingPin!!.chunked(3).joinToString(" "),
+                                    )
                                 } else {
-                                    "Unencrypted LAN (tap Generate PIN to encrypt)"
+                                    stringResource(R.string.projection_receiver_unencrypted)
                                 },
                                 style = typography.labelLarge,
                                 color = if (pairingPin != null) colors.success else colors.textSecondary,
@@ -327,14 +336,18 @@ fun ProjectionReceiverScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DriveButton(
-                                text = if (pairingPin == null) "Generate PIN" else "New PIN",
+                                text = if (pairingPin == null) {
+                                    stringResource(R.string.projection_receiver_generate_pin)
+                                } else {
+                                    stringResource(R.string.projection_receiver_new_pin)
+                                },
                                 style = DriveButtonStyle.SECONDARY,
                                 enabled = !isConnecting,
                                 onClick = { receiver.generatePairingPin() },
                             )
                             if (pairingPin != null) {
                                 DriveButton(
-                                    text = "Clear",
+                                    text = stringResource(R.string.projection_receiver_clear),
                                     style = DriveButtonStyle.SECONDARY,
                                     enabled = !isConnecting,
                                     onClick = { receiver.setPairingPin(null) },
@@ -346,13 +359,13 @@ fun ProjectionReceiverScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (!isConnecting) {
                             DriveButton(
-                                text = "Listen for Phone",
+                                text = stringResource(R.string.projection_receiver_listen),
                                 style = DriveButtonStyle.PRIMARY,
                                 onClick = { scope.launch { receiver.start(selectedTransport) } },
                             )
                         } else {
                             DriveButton(
-                                text = "Cancel",
+                                text = stringResource(R.string.projection_receiver_cancel),
                                 style = DriveButtonStyle.DANGER,
                                 onClick = { scope.launch { receiver.stop() } },
                             )

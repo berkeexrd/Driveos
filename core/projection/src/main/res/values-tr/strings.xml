@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Projection Source Screen -->
+    <string name="projection_source_title">Mod B · Araç Ekranına Yansıt</string>
+    <string name="projection_start">Yansıtmayı Başlat</string>
+    <string name="projection_stop">Yansıtmayı Durdur</string>
+    <string name="projection_manual_peer">Manuel (%1$s)</string>
+    <string name="projection_encryption_header">Bağlantı Şifreleme (İsteğe Bağlı)</string>
+    <string name="projection_pin_label">6 Haneli Eşleştirme PIN\'i</string>
+    <string name="projection_pin_placeholder">Şifresiz yerel ağ için boş bırakın</string>
+    <string name="projection_pin_active">%1$s PIN\'i için AES-256-GCM şifreleme etkin.</string>
+    <string name="projection_pin_incomplete">Araç ekranında gösterilen 6 hanenin tamamını girin.</string>
+    <string name="projection_pin_optional">İsteğe bağlı: bağlantıyı şifrelemek için alıcıdaki 6 haneli PIN\'i girin.</string>
+    <string name="projection_capture_header">Yakalama Yöntemi</string>
+    <string name="projection_capture_b1">B1 · DriveOS Arayüzü</string>
+    <string name="projection_capture_b2">B2 · Ekran Yansıtma</string>
+    <string name="projection_transport_header">Bağlantı Türü</string>
+    <string name="projection_discovered_header">Bulunan Alıcılar</string>
+    <string name="projection_searching_receivers">DriveOS araç ekranları aranıyor (_driveos._tcp)…</string>
+    <string name="projection_manual_ip_fallback">Manuel IP girişi</string>
+    <string name="projection_head_unit_ip">Araç Ekranı IP</string>
+    <string name="projection_port">Port</string>
+
+    <!-- Projection Transports & States -->
+    <string name="projection_transport_usb_aoa">USB Kablo (AOA 1.0/2.0)</string>
+    <string name="projection_transport_tcp_wifi">Wi-Fi / Erişim Noktası (TCP + NSD)</string>
+    <string name="projection_transport_wifi_direct">Wi-Fi Direct (P2P)</string>
+    <string name="projection_transport_adb">ADB Ters Soket (Geliştirici)</string>
+    <string name="projection_hint_usb_aoa">En düşük gecikme (&lt; 80 ms hedef), Wi-Fi gerekmez</string>
+    <string name="projection_hint_tcp_wifi">Aynı yerel ağdaki veya telefon erişim noktasındaki alıcıları otomatik bulur</string>
+    <string name="projection_hint_wifi_direct">Yönlendirici olmadan doğrudan kablosuz bağlantı</string>
+    <string name="projection_hint_adb">%1$d portu üzerinden geliştirici yerel bağlantısı</string>
+    <string name="projection_state_idle">Boşta · yansıtmaya hazır</string>
+    <string name="projection_state_connecting">%1$s üzerinden bağlanılıyor…</string>
+    <string name="projection_state_awaiting_permission">B2 ekran yansıtma izni bekleniyor</string>
+    <string name="projection_state_streaming">%1$s ekranına yayın yapılıyor (%2$d×%3$d)</string>
+    <string name="projection_default_head_unit">Araç Ekranı</string>
+    <string name="projection_state_error">Hata: %1$s</string>
+    <string name="projection_state_unavailable">Kullanılamıyor: %1$s</string>
+
+    <!-- Projection Receiver Screen -->
+    <string name="projection_receiver_title">DriveOS Projeksiyon Alıcısı</string>
+    <string name="projection_receiver_transport_header">Alım Bağlantı Türü</string>
+    <string name="projection_receiver_hide_stats">İstatistikleri Gizle</string>
+    <string name="projection_receiver_show_stats">İstatistikler</string>
+    <string name="projection_receiver_disconnect">Bağlantıyı Kes</string>
+    <string name="projection_receiver_pin_display">AES-256-GCM PIN: %1$s</string>
+    <string name="projection_receiver_unencrypted">Şifresiz yerel ağ (şifrelemek için PIN Oluştur\'a dokunun)</string>
+    <string name="projection_receiver_generate_pin">PIN Oluştur</string>
+    <string name="projection_receiver_new_pin">Yeni PIN</string>
+    <string name="projection_receiver_clear">Temizle</string>
+    <string name="projection_receiver_listen">Telefonu Dinle</string>
+    <string name="projection_receiver_cancel">İptal</string>
+
+    <!-- Projection Stats Overlay -->
+    <string name="projection_telemetry_title">Projeksiyon Telemetrisi</string>
+    <string name="projection_stat_bitrate">Bit Hızı</string>
+    <string name="projection_stat_encode">Kodlama</string>
+    <string name="projection_stat_decode">Çözme</string>
+    <string name="projection_stat_rtt">Gecikme (RTT)</string>
+    <string name="projection_stat_dropped">Atlanan</string>
+    <string name="projection_stat_glass_to_glass">Tahmini uçtan uca: %1$d ms (hedef &lt; %2$d ms)</string>
+    <string name="projection_stat_static_skip">Sabit kare atlama: %1$d</string>
+
+    <!-- Default Virtual Display Content Provider -->
+    <string name="projection_default_active_title">DriveOS Projeksiyon Etkin</string>
+    <string name="projection_default_virtual_display">Sanal Ekran %1$d×%2$d dp</string>
+
+    <!-- Foreground Service -->
+    <string name="projection_service_channel_name">DriveOS Projeksiyon</string>
+    <string name="projection_service_channel_desc">Aktif telefondan araç ekranına yansıtma oturumu</string>
+    <string name="projection_service_default_status">DriveOS araç ekranına yansıtılıyor</string>
+    <string name="projection_service_stop">Durdur</string>
+
+    <!-- Receiver Status Messages -->
+    <string name="projection_receiver_status_ready">DriveOS projeksiyonunu almaya hazır</string>
+    <string name="projection_receiver_status_waiting_usb">USB (AOA) üzerinden telefon bekleniyor…</string>
+    <string name="projection_receiver_status_advertising_lan">DriveOS alıcısı yerel ağda yayınlanıyor (port %1$d)…</string>
+    <string name="projection_receiver_status_wifi_direct">Wi-Fi Direct grubu başlatılıyor…</string>
+    <string name="projection_receiver_status_adb">ADB yerel bağlantısı kuruluyor (%1$s:%2$d)…</string>
+    <string name="projection_receiver_status_stopped">Durduruldu</string>
+    <string name="projection_receiver_status_auth_pin">AES-256-GCM eşleştirme PIN\'i doğrulanıyor…</string>
+    <string name="projection_receiver_status_receiving">%1$d×%2$d @ %3$d fps alınıyor</string>
+    <string name="projection_receiver_status_disconnected">Bağlantı kesildi: %1$s</string>
+    <string name="projection_receiver_status_ended">Oturum sona erdi (%1$s)</string>
+    <string name="projection_receiver_status_closed">kapandı</string>
+    <string name="projection_receiver_status_connected">%1$s bağlandı; görüntü bekleniyor…</string>
+    <string name="projection_receiver_status_failed">Alıcı başarısız oldu</string>
+    <string name="projection_receiver_status_wifi_direct_ready">Wi-Fi Direct hazır (%1$s); telefon bekleniyor…</string>
+</resources>

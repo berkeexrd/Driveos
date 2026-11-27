@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dock Destinations -->
+    <string name="ds_dock_navigation">Navigation</string>
+    <string name="ds_dock_media">Media</string>
+    <string name="ds_dock_phone">Phone</string>
+    <string name="ds_dock_vehicle">Vehicle</string>
+    <string name="ds_dock_camera">Camera</string>
+    <string name="ds_dock_apps">Apps</string>
+    <string name="ds_dock_settings">Settings</string>
+
+    <!-- Core Components -->
+    <string name="ds_where_to">Where to?</string>
+    <string name="ds_eta_min">min</string>
+    <string name="ds_eta_arrival">arrival</string>
+    <string name="ds_adaptive_performance">Adaptive performance</string>
+    <string name="ds_navigate_to_desc">Navigate to %1$s</string>
+    <string name="ds_speed_limit_desc">Speed limit %1$d</string>
+    <string name="ds_gear_unavailable">Gear unavailable</string>
+    <string name="ds_gear_active">Gear %1$s</string>
+    <string name="ds_album_artwork">Album artwork</string>
+    <string name="ds_play">Play</string>
+    <string name="ds_pause">Pause</string>
+    <string name="ds_open_media">Open media</string>
+    <string name="ds_next_track">Next track</string>
+</resources>

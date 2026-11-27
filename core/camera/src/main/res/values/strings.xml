@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera Preview Status -->
+    <string name="camera_preview_locked_title">Preview Locked While Driving</string>
+    <string name="camera_preview_unavailable_title">Camera Unavailable</string>
+    <string name="camera_preview_connecting">Connecting to %1$s…</string>
+    <string name="camera_preview_no_device_id">No Camera2 device ID available for %1$s.</string>
+    <string name="camera_preview_permission_title">Camera Permission Required</string>
+    <string name="camera_preview_permission_required">Camera permission is required to preview %1$s.</string>
+    <string name="camera_preview_permission_grant">Grant Camera permission to view %1$s.</string>
+    <string name="camera_preview_permission_not_granted">Camera permission not granted for %1$s.</string>
+    <string name="camera_preview_manager_unavailable">CameraManager service unavailable.</string>
+    <string name="camera_preview_disconnected">%1$s disconnected.</string>
+    <string name="camera_preview_error_code">%1$s error (code %2$d).</string>
+    <string name="camera_preview_open_failed">Failed to open %1$s: %2$s</string>
+    <string name="camera_preview_access_error">access error</string>
+    <string name="camera_preview_permission_denied">Camera permission denied for %1$s.</string>
+    <string name="camera_preview_detached">%1$s is no longer attached.</string>
+    <string name="camera_preview_stream_failed">Preview stream failed: %1$s</string>
+    <string name="camera_preview_session_closed">Camera session closed unexpectedly.</string>
+    <string name="camera_preview_session_config_failed">Could not configure capture session for %1$s.</string>
+    <string name="camera_preview_session_error">Camera session error: %1$s</string>
+    <string name="camera_preview_closed_before_start">Camera device closed before session start.</string>
+    <string name="camera_preview_rtsp_invalid_title">Invalid RTSP Stream</string>
+    <string name="camera_preview_rtsp_ended">RTSP stream ended (%1$s).</string>
+    <string name="camera_preview_rtsp_failed">RTSP connection failed (%1$s): %2$s</string>
+
+    <!-- Camera Discovery & Repository Labels -->
+    <string name="camera_label_usb_uvc">USB UVC Camera</string>
+    <string name="camera_label_usb_uvc_numbered">USB UVC Camera %1$d</string>
+    <string name="camera_label_rear_dashcam">Rear Dashcam</string>
+    <string name="camera_label_rear_dashcam_numbered">Rear Dashcam %1$d</string>
+    <string name="camera_label_rtsp_reverse">RTSP Reverse Camera</string>
+    <string name="camera_label_rtsp_dashcam">RTSP Dashcam</string>
+    <string name="camera_repo_none_detected">No camera detected. Connect a USB UVC camera or add an RTSP stream.</string>
+    <string name="camera_repo_no_reverse">Reverse gear engaged, but no reverse camera is connected or configured.</string>
+    <string name="camera_repo_dashcam_locked">Dashcam video preview is locked while driving. Shift to Park to view.</string>
+</resources>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Camera Preview Status -->
+    <string name="camera_preview_locked_title">Sürüş Sırasında Önizleme Kilitli</string>
+    <string name="camera_preview_unavailable_title">Kamera Kullanılamıyor</string>
+    <string name="camera_preview_connecting">%1$s bağlanıyor…</string>
+    <string name="camera_preview_no_device_id">%1$s için Camera2 cihaz kimliği bulunamadı.</string>
+    <string name="camera_preview_permission_title">Kamera İzni Gerekli</string>
+    <string name="camera_preview_permission_required">%1$s önizlemesi için kamera izni gerekli.</string>
+    <string name="camera_preview_permission_grant">%1$s görüntüsünü görmek için kamera izni verin.</string>
+    <string name="camera_preview_permission_not_granted">%1$s için kamera izni verilmedi.</string>
+    <string name="camera_preview_manager_unavailable">Kamera servisi kullanılamıyor.</string>
+    <string name="camera_preview_disconnected">%1$s bağlantısı kesildi.</string>
+    <string name="camera_preview_error_code">%1$s hatası (kod %2$d).</string>
+    <string name="camera_preview_open_failed">%1$s açılamadı: %2$s</string>
+    <string name="camera_preview_access_error">erişim hatası</string>
+    <string name="camera_preview_permission_denied">%1$s için kamera izni reddedildi.</string>
+    <string name="camera_preview_detached">%1$s artık bağlı değil.</string>
+    <string name="camera_preview_stream_failed">Önizleme akışı başarısız: %1$s</string>
+    <string name="camera_preview_session_closed">Kamera oturumu beklenmedik şekilde kapandı.</string>
+    <string name="camera_preview_session_config_failed">%1$s için yakalama oturumu yapılandırılamadı.</string>
+    <string name="camera_preview_session_error">Kamera oturumu hatası: %1$s</string>
+    <string name="camera_preview_closed_before_start">Kamera cihazı oturum başlamadan kapandı.</string>
+    <string name="camera_preview_rtsp_invalid_title">Geçersiz RTSP Akışı</string>
+    <string name="camera_preview_rtsp_ended">RTSP akışı sona erdi (%1$s).</string>
+    <string name="camera_preview_rtsp_failed">RTSP bağlantısı başarısız (%1$s): %2$s</string>
+
+    <!-- Camera Discovery & Repository Labels -->
+    <string name="camera_label_usb_uvc">USB UVC Kamera</string>
+    <string name="camera_label_usb_uvc_numbered">USB UVC Kamera %1$d</string>
+    <string name="camera_label_rear_dashcam">Arka Araç Kamerası</string>
+    <string name="camera_label_rear_dashcam_numbered">Arka Araç Kamerası %1$d</string>
+    <string name="camera_label_rtsp_reverse">RTSP Geri Görüş Kamerası</string>
+    <string name="camera_label_rtsp_dashcam">RTSP Araç Kamerası</string>
+    <string name="camera_repo_none_detected">Kamera algılanmadı. Bir USB UVC kamera bağlayın veya RTSP akışı ekleyin.</string>
+    <string name="camera_repo_no_reverse">Geri vites takılı ancak bağlı veya yapılandırılmış geri görüş kamerası yok.</string>
+    <string name="camera_repo_dashcam_locked">Araç kamerası önizlemesi sürüş sırasında kilitli. Görüntülemek için Park vitesine alın.</string>
+</resources>

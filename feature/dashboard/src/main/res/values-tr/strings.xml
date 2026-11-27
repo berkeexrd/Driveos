@@ -24,6 +24,10 @@
     <string name="dashboard_no_unread_messages">Okunmamış mesaj yok</string>
     <string name="dashboard_vehicle_obd">Araç OBD</string>
     <string name="dashboard_obd_not_connected">OBD bağlı değil</string>
+    <string name="dashboard_obd_rpm">Devir: %1$s</string>
+    <string name="dashboard_obd_coolant">Soğutma: %1$s</string>
+    <string name="dashboard_eta_min_short">%1$d dk</string>
+    <string name="dashboard_eta_dist_inline">%1$s dk · %2$s %3$s</string>
     <string name="dashboard_over_speed_limit">Hız sınırı aşıldı (%1$d %2$s)</string>
     <string name="dashboard_overspeed_alert_desc">Hız sınırı uyarısı</string>
     <string name="dashboard_enable_media_access">Medya Erişimini Etkinleştir</string>
@@ -31,6 +35,17 @@
     <string name="dashboard_dismiss">Kapat</string>
     <string name="dashboard_primary_dock">Ana menü</string>
     <string name="dashboard_more_destinations">Diğer hedefler</string>
+
+    <!-- Thermal & Performance Footer -->
+    <string name="thermal_tier_full">Uyarlanabilir performans</string>
+    <string name="thermal_tier_balanced">Dengeli performans</string>
+    <string name="thermal_tier_lite">Hafif mod</string>
+    <string name="thermal_footer_with_temp">%1$s · %2$s</string>
+
+    <!-- Common -->
+    <string name="common_unknown">Bilinmiyor</string>
+    <string name="common_add">Ekle</string>
+    <string name="common_none">Yok</string>
 
     <!-- Lockouts -->
     <string name="lockout_moving">Sürüş sırasında kilitli</string>
@@ -40,6 +55,50 @@
     <string name="lockout_settings_park">Ayarlar ve düzenleme sürüş sırasında kilitli. Düzenlemek için aracı park edin.</string>
     <string name="lockout_rtsp_park">RTSP kamera akışı ekleme veya kaldırma sürüş sırasında kilitli.</string>
     <string name="lockout_appwidgets_park">Üçüncü taraf Android widget\'ları sürüş sırasında gizlenir.</string>
+
+    <!-- Navigation Overlay -->
+    <string name="nav_navigating_to">%1$s hedefine gidiliyor</string>
+    <string name="nav_stop">Durdur</string>
+    <string name="nav_search_placeholder">Adres veya yer ara</string>
+    <string name="nav_searching">Aranıyor…</string>
+    <string name="nav_search_results">Arama Sonuçları</string>
+    <string name="nav_home_and_work">Ev ve İş</string>
+    <string name="nav_home_chip_label">Ev · %1$s</string>
+    <string name="nav_home_not_set">Ev ayarlı değil — park halindeyken bir yer arayıp Ev olarak kaydedin.</string>
+    <string name="nav_work_chip_label">İş · %1$s</string>
+    <string name="nav_work_not_set">İş adresi ayarlı değil.</string>
+    <string name="nav_favorites">Favoriler</string>
+    <string name="nav_recents">Son Noktalar</string>
+    <string name="nav_go">Git</string>
+    <string name="nav_set_home">Ev Yap</string>
+    <string name="nav_set_work">İş Yap</string>
+    <string name="nav_save_favorite">Favori</string>
+
+    <!-- Media Overlay -->
+    <string name="media_notif_access_title">Bildirim erişimi gerekli</string>
+    <string name="media_notif_access_body">Parça bilgilerini, albüm kapaklarını görmek ve Spotify, YouTube Music, Poweramp ile yerel oynatıcıları kontrol etmek için DriveOS\'a bildirim erişimi verin.</string>
+    <string name="media_open_notif_settings">Bildirim Erişimi Ayarlarını Aç</string>
+    <string name="media_no_active_session">Aktif medya oturumu yok</string>
+    <string name="media_source_label">Kaynak: %1$s</string>
+    <string name="media_previous_track">Önceki parça</string>
+    <string name="media_next_track">Sonraki parça</string>
+    <string name="media_active_players">Aktif Oynatıcılar</string>
+
+    <!-- Phone Overlay -->
+    <string name="phone_incoming_call">Gelen arama: %1$s</string>
+    <string name="phone_incoming_call_body">Direksiyon tuşlarından veya telefondan yanıtlayın.</string>
+    <string name="phone_active_call">Aktif arama: %1$s</string>
+    <string name="phone_in_progress">Devam ediyor</string>
+    <string name="phone_active_call_body">Görüşme devam ediyor.</string>
+    <string name="phone_call_unavailable">Arama durumu kullanılamıyor</string>
+    <string name="phone_favorites_header">Favoriler (Tek Dokunuşla Arama)</string>
+    <string name="phone_no_favorites">Kayıtlı favori kişi yok.</string>
+    <string name="phone_remove_contact_desc">%1$s kişisini kaldır</string>
+    <string name="phone_contact_name_placeholder">Kişi adı</string>
+    <string name="phone_number_placeholder">Telefon numarası</string>
+    <string name="phone_enable_notif_access">Mesajlar İçin Bildirim Erişimini Aç</string>
+    <string name="phone_quick_reply_on_my_way">Yoldayım</string>
+    <string name="phone_dismiss_message_desc">Mesajı kapat</string>
 
     <!-- Camera Overlay -->
     <string name="camera_refresh">Kameraları Yenile</string>
@@ -56,11 +115,15 @@
     <string name="camera_rtsp_is_reverse">Geri görüş kamerası (sürüş sırasında aktif kalır)</string>
     <string name="camera_rtsp_save">Akışı Kaydet</string>
     <string name="camera_rtsp_cancel">İptal</string>
+    <string name="camera_default_ip_label">IP Kamera</string>
     <string name="camera_state_connecting">Kameraya bağlanılıyor…</string>
     <string name="camera_state_streaming">Canlı · %1$dx%2$d</string>
     <string name="camera_state_streaming_simple">Canlı</string>
     <string name="camera_state_locked">Sürüş sırasında kilitli</string>
     <string name="camera_state_unavailable">Kamera kullanılamıyor</string>
+
+    <!-- Apps Overlay -->
+    <string name="apps_no_launchable">Başlatılabilir uygulama bulunamadı.</string>
 
     <!-- Projection (Mode B) -->
     <string name="projection_section_title">Projeksiyon (Mod B)</string>
@@ -105,12 +168,177 @@
     <string name="widgets_no_appwidgets">Kayıtlı Android AppWidget yok.</string>
     <string name="widgets_remove_widget">Kaldır</string>
 
-    <!-- Vehicle / OBD & Settings headers -->
+    <!-- Vehicle / OBD -->
     <string name="vehicle_live_telemetry">Canlı Araç Telemetrisi</string>
+    <string name="vehicle_metric_speed">Hız</string>
+    <string name="vehicle_source_prefix">Kaynak: %1$s</string>
+    <string name="vehicle_metric_gear">Vites</string>
+    <string name="vehicle_gear_inferred">Tahmini</string>
+    <string name="vehicle_gear_bus">Araç veriyolu</string>
+    <string name="vehicle_metric_speed_limit">Hız Sınırı</string>
+    <string name="vehicle_no_road_data">Yol verisi yok</string>
+    <string name="vehicle_metric_perf_tier">Performans Düzeyi</string>
+    <string name="vehicle_fps_cap_reason">%1$d FPS sınır · %2$s</string>
+    <string name="vehicle_metric_thermal">Sıcaklık Durumu</string>
     <string name="vehicle_obd_header">OBD-II Adaptörü (ELM327)</string>
     <string name="vehicle_obd_scan">Tara</string>
+    <string name="vehicle_obd_disconnected_title">Bağlı değil</string>
+    <string name="vehicle_obd_disconnected_body">Canlı devir, soğutma suyu ve yakıt göstergelerini görmek için ELM327 Bluetooth veya Wi-Fi OBD-II adaptörü eşleştirin.</string>
+    <string name="vehicle_obd_unavailable_title">OBD kullanılamıyor</string>
+    <string name="vehicle_obd_connecting_title">%1$s bağlanıyor…</string>
+    <string name="vehicle_obd_error_title">Bağlantı hatası</string>
+    <string name="vehicle_obd_connected_label">%1$s bağlı (%2$s)</string>
+    <string name="vehicle_obd_disconnect">Bağlantıyı Kes</string>
+    <string name="vehicle_obd_connect">Bağlan</string>
+    <string name="vehicle_obd_rpm_label">Devir</string>
+    <string name="vehicle_obd_rpm_sub">Motor devri</string>
+    <string name="vehicle_obd_coolant_label">Soğutma Suyu</string>
+    <string name="vehicle_obd_engine_load_label">Motor Yükü</string>
+    <string name="vehicle_obd_throttle_label">Gaz Kelebeği</string>
+    <string name="vehicle_obd_fuel_label">Yakıt</string>
+    <string name="vehicle_obd_battery_label">Akü</string>
+    <string name="vehicle_obd_battery_sub">Kontrol modülü</string>
+
+    <!-- Settings -->
     <string name="settings_customize_layout">Gösterge Düzenini Özelleştir (%1$s)</string>
     <string name="settings_theme_engine">Canlı Önizlemeli Tema Motoru</string>
+    <string name="settings_accent_color">Vurgu Rengi</string>
+    <string name="settings_font_scale">Yazı Ölçeği: %1$s</string>
+    <string name="settings_corner_radius">Köşe Yuvarlaklığı: %1$s</string>
+    <string name="settings_icon_pack">Simge Paketi</string>
+    <string name="settings_animation_intensity">Animasyon Yoğunluğu</string>
+    <string name="settings_day_night_mode">Gündüz / Gece Modu</string>
+    <string name="settings_lite_mode_override">Hafif Mod Seçimi</string>
+    <string name="settings_glass_blur">Buzlu Cam Bulanıklığı</string>
+    <string name="settings_glass_blur_desc">Önbellekli bulanıklık; Hafif Modda yarı saydam dolguya geçer.</string>
     <string name="settings_units_nav">Birimler, Hız Uyarıları ve Navigasyon</string>
+    <string name="settings_24h_clock">24 Saat Formatı</string>
+    <string name="settings_overspeed_alert">Hız Sınırı Aşım Uyarısı</string>
+    <string name="settings_overspeed_tolerance_desc">Tolerans: +%1$d km/s</string>
+    <string name="settings_overspeed_audio">Hız Aşımı Sesli Uyarısı</string>
+    <string name="settings_overspeed_tolerance">Hız Aşımı Toleransı:</string>
+    <string name="settings_preferred_nav_app">Tercih Edilen Navigasyon Uygulaması</string>
     <string name="settings_profiles">Sürücü ve Araç Profilleri</string>
+    <string name="settings_profile_active_name">%1$s (Aktif)</string>
+    <string name="settings_profile_activate">Etkinleştir</string>
+    <string name="settings_profile_delete_desc">%1$s profilini sil</string>
+    <string name="settings_driver_name_placeholder">Sürücü adı</string>
+    <string name="settings_vehicle_name_placeholder">Araç (örn. Sedan)</string>
+    <string name="settings_profile_create">Oluştur</string>
+    <string name="settings_export_backup">Yedeği Dışa Aktar (JSON)</string>
+    <string name="settings_import_merge">İçe Aktar (Birleştir)</string>
+    <string name="settings_import_replace">İçe Aktar (Değiştir)</string>
+
+    <!-- Customization Editor -->
+    <string name="custom_title">Düzeni Özelleştir</string>
+    <string name="custom_reset_default">Varsayılana Sıfırla</string>
+    <string name="custom_done">Bitti</string>
+    <string name="custom_visible_widgets_header">Görünür Bileşenler (Sıralamak için basılı tutup sürükleyin veya Yukarı/Aşağı kullanın)</string>
+    <string name="custom_drag_handle_desc">Sürükleme tutamacı</string>
+    <string name="custom_essential_always_visible">Temel · her zaman görünür</string>
+    <string name="custom_priority_rank">Öncelik #%1$d</string>
+    <string name="custom_move_up_desc">%1$s yukarı taşı</string>
+    <string name="custom_move_down_desc">%1$s aşağı taşı</string>
+    <string name="custom_hide_desc">%1$s gizle</string>
+    <string name="custom_hidden_widgets_header">Gizli Bileşenler</string>
+    <string name="custom_show">Göster</string>
+    <string name="custom_preview_info">Bilgi</string>
+    <string name="custom_preview_clock">Saat</string>
+    <string name="custom_preview_search">Ara</string>
+    <string name="custom_preview_dock">Menü</string>
+    <string name="custom_preview_search_clock">Ara / Saat</string>
+    <string name="custom_preview_map">Harita</string>
+    <string name="custom_preview_media">Medya</string>
+    <string name="custom_preview_compact_info">Kompakt Bilgi</string>
+    <string name="custom_preview_info_panel">Bilgi Paneli</string>
+    <string name="custom_preview_mini_player">Mini Oynatıcı</string>
+
+    <!-- Dashboard Widgets -->
+    <string name="widget_info_panel">Bilgi Paneli (Hız ve Dönüş)</string>
+    <string name="widget_status_pill">Durum Çubuğu (Saat ve Sıcaklık)</string>
+    <string name="widget_search_bar">Arama Çubuğu</string>
+    <string name="widget_quick_destinations">Ev ve İş Kısayolları</string>
+    <string name="widget_media_player">Mini Medya Oynatıcı</string>
+    <string name="widget_dock">Alt Menü Çubuğu</string>
+    <string name="widget_quick_calls">Hızlı Aramalar</string>
+    <string name="widget_messages">Mesajlar</string>
+    <string name="widget_vehicle_gauges">Araç OBD Göstergeleri</string>
+    <string name="widget_speed_alert">Hız Sınırı Uyarısı</string>
+    <string name="widget_short_media">Medya</string>
+    <string name="widget_short_calls">Aramalar</string>
+    <string name="widget_short_msgs">Mesajlar</string>
+    <string name="widget_short_obd">OBD</string>
+
+    <!-- Enum Display Labels -->
+    <string name="enum_day_night_auto">Otomatik</string>
+    <string name="enum_day_night_day">Gündüz</string>
+    <string name="enum_day_night_night">Gece</string>
+    <string name="enum_icon_pack_line">Çizgi</string>
+    <string name="enum_icon_pack_rounded">Yuvarlak</string>
+    <string name="enum_icon_pack_bold">Kalın</string>
+    <string name="enum_anim_off">Kapalı</string>
+    <string name="enum_anim_reduced">Düşük</string>
+    <string name="enum_anim_standard">Standart</string>
+    <string name="enum_anim_expressive">Zengin</string>
+    <string name="enum_lite_auto">Otomatik</string>
+    <string name="enum_lite_on">Açık</string>
+    <string name="enum_lite_off">Kapalı</string>
+    <string name="enum_nav_built_in">DriveOS Harita</string>
+    <string name="enum_nav_google_maps">Google Haritalar</string>
+    <string name="enum_nav_waze">Waze</string>
+    <string name="enum_nav_yandex">Yandex Navi</string>
+    <string name="enum_nav_osmand">OsmAnd</string>
+    <string name="enum_layout_compact">Kompakt</string>
+    <string name="enum_layout_standard">Standart</string>
+    <string name="enum_layout_ultra_wide">Ultra Geniş</string>
+    <string name="enum_layout_portrait">Dikey</string>
+    <string name="enum_layout_square">Kare</string>
+    <string name="enum_speed_source_gps">GPS</string>
+    <string name="enum_speed_source_obd">OBD</string>
+    <string name="enum_speed_limit_osm">OSM</string>
+    <string name="enum_speed_limit_vehicle">Araç</string>
+    <string name="enum_speed_limit_route">Rota</string>
+    <string name="enum_perf_tier_full">Tam</string>
+    <string name="enum_perf_tier_balanced">Dengeli</string>
+    <string name="enum_perf_tier_lite">Hafif</string>
+    <string name="enum_policy_default">Varsayılan</string>
+    <string name="enum_policy_low_ram">Düşük RAM</string>
+    <string name="enum_policy_low_gpu">Düşük GPU</string>
+    <string name="enum_policy_thermal">Isı</string>
+    <string name="enum_policy_power_save">Güç Tasarrufu</string>
+    <string name="enum_policy_override">Manuel</string>
+    <string name="enum_thermal_none">Normal</string>
+    <string name="enum_thermal_light">Hafif</string>
+    <string name="enum_thermal_moderate">Orta</string>
+    <string name="enum_thermal_severe">Yüksek</string>
+    <string name="enum_thermal_critical">Kritik</string>
+    <string name="enum_thermal_emergency">Acil</string>
+    <string name="enum_thermal_shutdown">Kapanma</string>
+    <string name="enum_obd_bt_classic">Bluetooth</string>
+    <string name="enum_obd_bt_le">Bluetooth LE</string>
+    <string name="enum_obd_wifi">Wi-Fi</string>
+
+    <!-- Banner & Error Messages -->
+    <string name="banner_voice_unavailable">Sesli asistan bu cihazda kullanılamıyor</string>
+    <string name="banner_keyboard_locked">Sürüş sırasında klavye kilitli — Ev, İş veya Favorileri kullanın</string>
+    <string name="banner_saved_destination">%1$s kaydedildi</string>
+    <string name="banner_replies_locked">Mesaj yanıtları sürüş sırasında kilitli</string>
+    <string name="banner_quick_reply_unsupported">Bu bildirim hızlı yanıtı desteklemiyor</string>
+    <string name="banner_obd_failed">OBD bağlantısı başarısız</string>
+    <string name="banner_camera_added">%1$s kamerası eklendi</string>
+    <string name="banner_rtsp_invalid">Geçersiz RTSP akış adresi</string>
+    <string name="banner_profile_switched">%1$s profiline geçildi</string>
+    <string name="banner_cannot_delete_last_profile">Son profil silinemez</string>
+    <string name="banner_profiles_imported">%1$d profil ve %2$d yer içe aktarıldı</string>
+    <string name="banner_import_failed">Profil içe aktarma başarısız</string>
+    <string name="banner_search_keyboard_locked">Arama klavyesi sürüş sırasında kilitli</string>
+    <string name="banner_no_places_found">Eşleşen yer bulunamadı</string>
+    <string name="banner_search_unavailable">Arama şu anda kullanılamıyor</string>
+    <string name="banner_route_failed">Rota başlatılamadı</string>
+    <string name="banner_nav_app_not_installed">%1$s yüklü değil</string>
+    <string name="banner_settings_locked">Ayarlar sürüş sırasında kilitli — düzenlemek için park edin</string>
+    <string name="banner_profiles_exported">Profiller başarıyla dışa aktarıldı</string>
+    <string name="banner_export_failed">Dışa aktarma başarısız: %1$s</string>
+    <string name="banner_import_failed_reason">İçe aktarma başarısız: %1$s</string>
+    <string name="banner_app_launch_failed">%1$s başlatılamadı</string>
 </resources>

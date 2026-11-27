@@ -24,6 +24,10 @@
     <string name="dashboard_no_unread_messages">No unread messages</string>
     <string name="dashboard_vehicle_obd">Vehicle OBD</string>
     <string name="dashboard_obd_not_connected">OBD not connected</string>
+    <string name="dashboard_obd_rpm">RPM: %1$s</string>
+    <string name="dashboard_obd_coolant">Coolant: %1$s</string>
+    <string name="dashboard_eta_min_short">%1$d min</string>
+    <string name="dashboard_eta_dist_inline">%1$s min · %2$s %3$s</string>
     <string name="dashboard_over_speed_limit">Over speed limit (%1$d %2$s)</string>
     <string name="dashboard_overspeed_alert_desc">Overspeed alert</string>
     <string name="dashboard_enable_media_access">Enable Media Access</string>
@@ -31,6 +35,17 @@
     <string name="dashboard_dismiss">Dismiss</string>
     <string name="dashboard_primary_dock">Primary dock</string>
     <string name="dashboard_more_destinations">More destinations</string>
+
+    <!-- Thermal & Performance Footer -->
+    <string name="thermal_tier_full">Adaptive performance</string>
+    <string name="thermal_tier_balanced">Balanced performance</string>
+    <string name="thermal_tier_lite">Lite mode</string>
+    <string name="thermal_footer_with_temp">%1$s · %2$s</string>
+
+    <!-- Common -->
+    <string name="common_unknown">Unknown</string>
+    <string name="common_add">Add</string>
+    <string name="common_none">None</string>
 
     <!-- Lockouts -->
     <string name="lockout_moving">Locked while moving</string>
@@ -40,6 +55,50 @@
     <string name="lockout_settings_park">Settings and customization are locked while moving. Park the vehicle to edit.</string>
     <string name="lockout_rtsp_park">Adding or removing RTSP camera streams is locked while moving.</string>
     <string name="lockout_appwidgets_park">Third-party Android AppWidgets are hidden while moving.</string>
+
+    <!-- Navigation Overlay -->
+    <string name="nav_navigating_to">Navigating to %1$s</string>
+    <string name="nav_stop">Stop</string>
+    <string name="nav_search_placeholder">Search address or place</string>
+    <string name="nav_searching">Searching…</string>
+    <string name="nav_search_results">Search Results</string>
+    <string name="nav_home_and_work">Home &amp; Work</string>
+    <string name="nav_home_chip_label">Home · %1$s</string>
+    <string name="nav_home_not_set">Home not set — search a place while parked to save as Home.</string>
+    <string name="nav_work_chip_label">Work · %1$s</string>
+    <string name="nav_work_not_set">Work not set.</string>
+    <string name="nav_favorites">Favorites</string>
+    <string name="nav_recents">Recents</string>
+    <string name="nav_go">Go</string>
+    <string name="nav_set_home">Set Home</string>
+    <string name="nav_set_work">Set Work</string>
+    <string name="nav_save_favorite">Favorite</string>
+
+    <!-- Media Overlay -->
+    <string name="media_notif_access_title">Notification access required</string>
+    <string name="media_notif_access_body">Grant DriveOS Notification Listener access to read track metadata, artwork, and control Spotify, YouTube Music, Poweramp, and local players.</string>
+    <string name="media_open_notif_settings">Open Notification Access Settings</string>
+    <string name="media_no_active_session">No active media session</string>
+    <string name="media_source_label">Source: %1$s</string>
+    <string name="media_previous_track">Previous track</string>
+    <string name="media_next_track">Next track</string>
+    <string name="media_active_players">Active Players</string>
+
+    <!-- Phone Overlay -->
+    <string name="phone_incoming_call">Incoming call: %1$s</string>
+    <string name="phone_incoming_call_body">Answer on your steering wheel or phone dialer.</string>
+    <string name="phone_active_call">Active call: %1$s</string>
+    <string name="phone_in_progress">In progress</string>
+    <string name="phone_active_call_body">Call in progress.</string>
+    <string name="phone_call_unavailable">Call state unavailable</string>
+    <string name="phone_favorites_header">Favorites (One-Tap Call)</string>
+    <string name="phone_no_favorites">No favorite contacts saved.</string>
+    <string name="phone_remove_contact_desc">Remove %1$s</string>
+    <string name="phone_contact_name_placeholder">Contact name</string>
+    <string name="phone_number_placeholder">Phone number</string>
+    <string name="phone_enable_notif_access">Enable Notification Access for Messages</string>
+    <string name="phone_quick_reply_on_my_way">On my way</string>
+    <string name="phone_dismiss_message_desc">Dismiss message</string>
 
     <!-- Camera Overlay -->
     <string name="camera_refresh">Refresh Cameras</string>
@@ -56,11 +115,15 @@
     <string name="camera_rtsp_is_reverse">Reverse camera (stays active while moving)</string>
     <string name="camera_rtsp_save">Save Stream</string>
     <string name="camera_rtsp_cancel">Cancel</string>
+    <string name="camera_default_ip_label">IP Camera</string>
     <string name="camera_state_connecting">Connecting to camera…</string>
     <string name="camera_state_streaming">Live · %1$dx%2$d</string>
     <string name="camera_state_streaming_simple">Live</string>
     <string name="camera_state_locked">Locked while moving</string>
     <string name="camera_state_unavailable">Camera unavailable</string>
+
+    <!-- Apps Overlay -->
+    <string name="apps_no_launchable">No launchable apps found.</string>
 
     <!-- Projection (Mode B) -->
     <string name="projection_section_title">Projection (Mode B)</string>
@@ -105,12 +168,177 @@
     <string name="widgets_no_appwidgets">No Android AppWidgets registered.</string>
     <string name="widgets_remove_widget">Remove</string>
 
-    <!-- Vehicle / OBD & Settings headers -->
+    <!-- Vehicle / OBD -->
     <string name="vehicle_live_telemetry">Live Vehicle Telemetry</string>
+    <string name="vehicle_metric_speed">Speed</string>
+    <string name="vehicle_source_prefix">Source: %1$s</string>
+    <string name="vehicle_metric_gear">Gear</string>
+    <string name="vehicle_gear_inferred">Inferred</string>
+    <string name="vehicle_gear_bus">Vehicle bus</string>
+    <string name="vehicle_metric_speed_limit">Speed Limit</string>
+    <string name="vehicle_no_road_data">No road data</string>
+    <string name="vehicle_metric_perf_tier">Performance Tier</string>
+    <string name="vehicle_fps_cap_reason">%1$d FPS cap · %2$s</string>
+    <string name="vehicle_metric_thermal">Thermal State</string>
     <string name="vehicle_obd_header">OBD-II Adapter (ELM327)</string>
     <string name="vehicle_obd_scan">Scan</string>
+    <string name="vehicle_obd_disconnected_title">Not connected</string>
+    <string name="vehicle_obd_disconnected_body">Pair an ELM327 Bluetooth or Wi-Fi OBD-II adapter to view live RPM, coolant, and fuel gauges.</string>
+    <string name="vehicle_obd_unavailable_title">OBD unavailable</string>
+    <string name="vehicle_obd_connecting_title">Connecting to %1$s…</string>
+    <string name="vehicle_obd_error_title">Connection error</string>
+    <string name="vehicle_obd_connected_label">Connected to %1$s (%2$s)</string>
+    <string name="vehicle_obd_disconnect">Disconnect</string>
+    <string name="vehicle_obd_connect">Connect</string>
+    <string name="vehicle_obd_rpm_label">RPM</string>
+    <string name="vehicle_obd_rpm_sub">Engine speed</string>
+    <string name="vehicle_obd_coolant_label">Coolant</string>
+    <string name="vehicle_obd_engine_load_label">Engine Load</string>
+    <string name="vehicle_obd_throttle_label">Throttle</string>
+    <string name="vehicle_obd_fuel_label">Fuel</string>
+    <string name="vehicle_obd_battery_label">Battery</string>
+    <string name="vehicle_obd_battery_sub">Control module</string>
+
+    <!-- Settings -->
     <string name="settings_customize_layout">Customize Dashboard Layout (%1$s)</string>
     <string name="settings_theme_engine">Live-Preview Theme Engine</string>
+    <string name="settings_accent_color">Accent Color</string>
+    <string name="settings_font_scale">Font Scale: %1$s</string>
+    <string name="settings_corner_radius">Corner Radius Scale: %1$s</string>
+    <string name="settings_icon_pack">Icon Pack</string>
+    <string name="settings_animation_intensity">Animation Intensity</string>
+    <string name="settings_day_night_mode">Day / Night Mode</string>
+    <string name="settings_lite_mode_override">Lite Mode Override</string>
+    <string name="settings_glass_blur">Frosted Glass Blur</string>
+    <string name="settings_glass_blur_desc">Cached downsampled blur; falls back to translucent fill in Lite Mode.</string>
     <string name="settings_units_nav">Units, Speed Alerts &amp; Navigation</string>
+    <string name="settings_24h_clock">24-Hour Clock</string>
+    <string name="settings_overspeed_alert">Speed Limit Overspeed Alert</string>
+    <string name="settings_overspeed_tolerance_desc">Tolerance: +%1$d km/h</string>
+    <string name="settings_overspeed_audio">Overspeed Audio Chime</string>
+    <string name="settings_overspeed_tolerance">Overspeed Tolerance:</string>
+    <string name="settings_preferred_nav_app">Preferred Navigation App</string>
     <string name="settings_profiles">Driver &amp; Vehicle Profiles</string>
+    <string name="settings_profile_active_name">%1$s (Active)</string>
+    <string name="settings_profile_activate">Activate</string>
+    <string name="settings_profile_delete_desc">Delete %1$s</string>
+    <string name="settings_driver_name_placeholder">Driver name</string>
+    <string name="settings_vehicle_name_placeholder">Vehicle (e.g. Sedan)</string>
+    <string name="settings_profile_create">Create</string>
+    <string name="settings_export_backup">Export Backup JSON</string>
+    <string name="settings_import_merge">Import (Merge)</string>
+    <string name="settings_import_replace">Import (Replace)</string>
+
+    <!-- Customization Editor -->
+    <string name="custom_title">Customize Layout</string>
+    <string name="custom_reset_default">Reset Default</string>
+    <string name="custom_done">Done</string>
+    <string name="custom_visible_widgets_header">Visible Widgets (Long-press drag or Up/Down to reorder)</string>
+    <string name="custom_drag_handle_desc">Drag handle</string>
+    <string name="custom_essential_always_visible">Essential · always visible</string>
+    <string name="custom_priority_rank">Priority #%1$d</string>
+    <string name="custom_move_up_desc">Move %1$s up</string>
+    <string name="custom_move_down_desc">Move %1$s down</string>
+    <string name="custom_hide_desc">Hide %1$s</string>
+    <string name="custom_hidden_widgets_header">Hidden Widgets</string>
+    <string name="custom_show">Show</string>
+    <string name="custom_preview_info">Info</string>
+    <string name="custom_preview_clock">Clock</string>
+    <string name="custom_preview_search">Search</string>
+    <string name="custom_preview_dock">Dock</string>
+    <string name="custom_preview_search_clock">Search / Clock</string>
+    <string name="custom_preview_map">Map</string>
+    <string name="custom_preview_media">Media</string>
+    <string name="custom_preview_compact_info">Compact Info</string>
+    <string name="custom_preview_info_panel">Info Panel</string>
+    <string name="custom_preview_mini_player">Mini Player</string>
+
+    <!-- Dashboard Widgets -->
+    <string name="widget_info_panel">Info Panel (Speed &amp; Turn)</string>
+    <string name="widget_status_pill">Status Pill (Clock &amp; Temp)</string>
+    <string name="widget_search_bar">Search Trigger</string>
+    <string name="widget_quick_destinations">Home &amp; Work Chips</string>
+    <string name="widget_media_player">Mini Media Player</string>
+    <string name="widget_dock">Bottom Dock</string>
+    <string name="widget_quick_calls">Quick Calls</string>
+    <string name="widget_messages">Messages</string>
+    <string name="widget_vehicle_gauges">Vehicle OBD Gauges</string>
+    <string name="widget_speed_alert">Speed Limit Alert</string>
+    <string name="widget_short_media">Media</string>
+    <string name="widget_short_calls">Calls</string>
+    <string name="widget_short_msgs">Msgs</string>
+    <string name="widget_short_obd">OBD</string>
+
+    <!-- Enum Display Labels -->
+    <string name="enum_day_night_auto">Auto</string>
+    <string name="enum_day_night_day">Day</string>
+    <string name="enum_day_night_night">Night</string>
+    <string name="enum_icon_pack_line">Line</string>
+    <string name="enum_icon_pack_rounded">Rounded</string>
+    <string name="enum_icon_pack_bold">Bold</string>
+    <string name="enum_anim_off">Off</string>
+    <string name="enum_anim_reduced">Reduced</string>
+    <string name="enum_anim_standard">Standard</string>
+    <string name="enum_anim_expressive">Expressive</string>
+    <string name="enum_lite_auto">Auto</string>
+    <string name="enum_lite_on">On</string>
+    <string name="enum_lite_off">Off</string>
+    <string name="enum_nav_built_in">DriveOS Map</string>
+    <string name="enum_nav_google_maps">Google Maps</string>
+    <string name="enum_nav_waze">Waze</string>
+    <string name="enum_nav_yandex">Yandex Navi</string>
+    <string name="enum_nav_osmand">OsmAnd</string>
+    <string name="enum_layout_compact">Compact</string>
+    <string name="enum_layout_standard">Standard</string>
+    <string name="enum_layout_ultra_wide">Ultra-Wide</string>
+    <string name="enum_layout_portrait">Portrait</string>
+    <string name="enum_layout_square">Square</string>
+    <string name="enum_speed_source_gps">GPS</string>
+    <string name="enum_speed_source_obd">OBD</string>
+    <string name="enum_speed_limit_osm">OSM</string>
+    <string name="enum_speed_limit_vehicle">Vehicle</string>
+    <string name="enum_speed_limit_route">Route</string>
+    <string name="enum_perf_tier_full">Full</string>
+    <string name="enum_perf_tier_balanced">Balanced</string>
+    <string name="enum_perf_tier_lite">Lite</string>
+    <string name="enum_policy_default">Default</string>
+    <string name="enum_policy_low_ram">Low RAM</string>
+    <string name="enum_policy_low_gpu">Low GPU</string>
+    <string name="enum_policy_thermal">Thermal</string>
+    <string name="enum_policy_power_save">Power Save</string>
+    <string name="enum_policy_override">Manual</string>
+    <string name="enum_thermal_none">Normal</string>
+    <string name="enum_thermal_light">Light</string>
+    <string name="enum_thermal_moderate">Moderate</string>
+    <string name="enum_thermal_severe">Severe</string>
+    <string name="enum_thermal_critical">Critical</string>
+    <string name="enum_thermal_emergency">Emergency</string>
+    <string name="enum_thermal_shutdown">Shutdown</string>
+    <string name="enum_obd_bt_classic">Bluetooth</string>
+    <string name="enum_obd_bt_le">Bluetooth LE</string>
+    <string name="enum_obd_wifi">Wi-Fi</string>
+
+    <!-- Banner & Error Messages -->
+    <string name="banner_voice_unavailable">Voice assistant unavailable on this device</string>
+    <string name="banner_keyboard_locked">Keyboard locked while moving — use Home, Work, or Favorites</string>
+    <string name="banner_saved_destination">Saved %1$s</string>
+    <string name="banner_replies_locked">Message replies are locked while moving</string>
+    <string name="banner_quick_reply_unsupported">Quick reply not supported by this notification</string>
+    <string name="banner_obd_failed">OBD connection failed</string>
+    <string name="banner_camera_added">Added camera %1$s</string>
+    <string name="banner_rtsp_invalid">Invalid RTSP stream URL</string>
+    <string name="banner_profile_switched">Switched to profile %1$s</string>
+    <string name="banner_cannot_delete_last_profile">Cannot delete the last profile</string>
+    <string name="banner_profiles_imported">Imported %1$d profiles, %2$d places</string>
+    <string name="banner_import_failed">Profile import failed</string>
+    <string name="banner_search_keyboard_locked">Search keyboard locked while moving</string>
+    <string name="banner_no_places_found">No matching places found</string>
+    <string name="banner_search_unavailable">Search unavailable</string>
+    <string name="banner_route_failed">Unable to start route</string>
+    <string name="banner_nav_app_not_installed">%1$s is not installed</string>
+    <string name="banner_settings_locked">Settings locked while moving — park to edit</string>
+    <string name="banner_profiles_exported">Profiles exported successfully</string>
+    <string name="banner_export_failed">Export failed: %1$s</string>
+    <string name="banner_import_failed_reason">Import failed: %1$s</string>
+    <string name="banner_app_launch_failed">Unable to launch %1$s</string>
 </resources>

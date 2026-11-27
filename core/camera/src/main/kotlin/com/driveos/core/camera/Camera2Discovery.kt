@@ -67,7 +67,11 @@ class Camera2Discovery(
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
                     facing == CameraCharacteristics.LENS_FACING_EXTERNAL -> {
                     val idx = externalFeeds.size + 1
-                    val label = if (idx == 1) "USB UVC Camera" else "USB UVC Camera $idx"
+                    val label = if (idx == 1) {
+                        context.getString(R.string.camera_label_usb_uvc)
+                    } else {
+                        context.getString(R.string.camera_label_usb_uvc_numbered, idx)
+                    }
                     externalFeeds += CameraFeedConfig(
                         id = "usb-uvc-$id",
                         label = label,
@@ -81,7 +85,11 @@ class Camera2Discovery(
 
                 facing == CameraCharacteristics.LENS_FACING_BACK -> {
                     val idx = backFeeds.size + 1
-                    val label = if (idx == 1) "Rear Dashcam" else "Rear Dashcam $idx"
+                    val label = if (idx == 1) {
+                        context.getString(R.string.camera_label_rear_dashcam)
+                    } else {
+                        context.getString(R.string.camera_label_rear_dashcam_numbered, idx)
+                    }
                     backFeeds += CameraFeedConfig(
                         id = "device-back-$id",
                         label = label,

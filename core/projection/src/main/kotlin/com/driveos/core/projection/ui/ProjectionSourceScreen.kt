@@ -24,6 +24,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.driveos.core.designsystem.component.AccentDot
 import com.driveos.core.designsystem.component.DriveButton
@@ -38,6 +40,7 @@ import com.driveos.core.model.ProjectionConfig
 import com.driveos.core.model.ProjectionSessionState
 import com.driveos.core.model.ProjectionTransport
 import com.driveos.core.model.VideoCodec
+import com.driveos.core.projection.R
 import com.driveos.core.projection.capture.ProjectionCaptureMode
 import com.driveos.core.projection.capture.ProjectionInputCapability
 import com.driveos.core.projection.session.ProjectionControllerImpl
@@ -66,6 +69,7 @@ fun ProjectionSourceScreen(
     val selectedPeer by controller.selectedPeer.collectAsState()
     val latencyEstimate by controller.latencyEstimate.collectAsState()
     val pairingPin by controller.pairingPin.collectAsState()
+    val context = LocalContext.current
 
     var selectedTransport by remember { mutableStateOf(ProjectionTransport.TCP_WIFI) }
     var manualHost by remember { mutableStateOf("") }
@@ -93,7 +97,7 @@ fun ProjectionSourceScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        DriveText("Mode B · Project to Head Unit", style = typography.title)
+        DriveText(stringResource(R.string.projection_source_title), style = typography.title)
 
         // Live state + telemetry
         GlassPanel(modifier = Modifier.fillMaxWidth()) {
@@ -131,15 +135,16 @@ fun ProjectionSourceScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (!isActive) {
                         DriveButton(
-                            text = "Start Projection",
+                            text = stringResource(R.string.projection_start),
                             style = DriveButtonStyle.PRIMARY,
                             onClick = {
                                 if (selectedTransport == ProjectionTransport.TCP_WIFI && manualHost.isNotBlank()) {
                                     val port = manualPort.toIntOrNull() ?: ProjectionPorts.TCP_SINK
+                                    val hostTrimmed = manualHost.trim()
                                     controller.selectPeer(
                                         ProjectionPeer(
-                                            name = "Manual ($manualHost)",
-                                            host = manualHost.trim(),
+                                            name = context.getString(R.string.projection_manual_peer, hostTrimmed),
+                                            host = hostTrimmed,
                                             port = port,
                                             transport = ProjectionTransport.TCP_WIFI,
                                         ),
@@ -166,7 +171,7 @@ fun ProjectionSourceScreen(
                         )
                     } else {
                         DriveButton(
-                            text = "Stop Projection",
+                            text = stringResource(R.string.projection_stop),
                             style = DriveButtonStyle.DANGER,
                             onClick = { scope.launch { controller.stop() } },
                         )
@@ -181,7 +186,7 @@ fun ProjectionSourceScreen(
                 config = (state as ProjectionSessionState.Streaming).config,
                 latencyEstimate = latencyEstimate,
                 modifier = Modifier.fillMaxWidth(),
-                latencyLabel = "Encode",
+                latencyLabel = stringResource(R.string.projection_stat_encode),
             )
         }
 
@@ -196,7 +201,7 @@ fun ProjectionSourceScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SectionHeader("Link Encryption (Optional)")
+                    SectionHeader(stringResource(R.string.projection_encryption_header))
                     if (pairingPin != null) {
                         DriveText(
                             text = "AES-256-GCM",
@@ -212,17 +217,17 @@ fun ProjectionSourceScreen(
                         pinInput = digits
                         controller.setPairingPin(digits.takeIf { it.length == 6 })
                     },
-                    label = { Text("6-Digit Pairing PIN") },
-                    placeholder = { Text("Leave blank for unencrypted LAN") },
+                    label = { Text(stringResource(R.string.projection_pin_label)) },
+                    placeholder = { Text(stringResource(R.string.projection_pin_placeholder)) },
                     singleLine = true,
                     enabled = !isActive,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 DriveText(
                     text = when {
-                        pairingPin != null -> "Authenticated AES-256-GCM active for PIN $pairingPin."
-                        pinInput.isNotEmpty() -> "Enter all 6 digits shown on the head unit."
-                        else -> "Optional: enter the 6-digit PIN from the receiver to encrypt the link."
+                        pairingPin != null -> stringResource(R.string.projection_pin_active, pairingPin!!)
+                        pinInput.isNotEmpty() -> stringResource(R.string.projection_pin_incomplete)
+                        else -> stringResource(R.string.projection_pin_optional)
                     },
                     style = typography.labelSmall,
                     color = if (pairingPin != null) colors.success else colors.textMuted,
@@ -237,20 +242,20 @@ fun ProjectionSourceScreen(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                SectionHeader("Capture Pipeline")
+                SectionHeader(stringResource(R.string.projection_capture_header))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     DriveButton(
-                        text = "B1 · DriveOS UI",
+                        text = stringResource(R.string.projection_capture_b1),
                         style = if (captureMode == ProjectionCaptureMode.VIRTUAL_DISPLAY_B1) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
                         enabled = !isActive,
                         onClick = { controller.setCaptureMode(ProjectionCaptureMode.VIRTUAL_DISPLAY_B1) },
                         modifier = Modifier.weight(1f),
                     )
                     DriveButton(
-                        text = "B2 · Screen Mirror",
+                        text = stringResource(R.string.projection_capture_b2),
                         style = if (captureMode == ProjectionCaptureMode.MEDIA_PROJECTION_B2) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
                         enabled = !isActive,
                         onClick = {
@@ -269,7 +274,7 @@ fun ProjectionSourceScreen(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                SectionHeader("Transport")
+                SectionHeader(stringResource(R.string.projection_transport_header))
                 ProjectionTransport.entries.forEach { transport ->
                     val avail = controller.transportAvailability(transport)
                     val isSelected = selectedTransport == transport
@@ -310,10 +315,10 @@ fun ProjectionSourceScreen(
                     modifier = Modifier.padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SectionHeader("Discovered Receivers")
+                    SectionHeader(stringResource(R.string.projection_discovered_header))
                     if (peers.isEmpty()) {
                         DriveText(
-                            text = "Searching for DriveOS head units (_driveos._tcp)…",
+                            text = stringResource(R.string.projection_searching_receivers),
                             style = typography.label,
                             color = colors.textMuted,
                         )
@@ -343,7 +348,11 @@ fun ProjectionSourceScreen(
 
                     if (selectedTransport == ProjectionTransport.TCP_WIFI) {
                         HairlineDivider()
-                        DriveText("Manual IP fallback", style = typography.labelSmall, color = colors.textSecondary)
+                        DriveText(
+                            stringResource(R.string.projection_manual_ip_fallback),
+                            style = typography.labelSmall,
+                            color = colors.textSecondary,
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -351,7 +360,7 @@ fun ProjectionSourceScreen(
                             OutlinedTextField(
                                 value = manualHost,
                                 onValueChange = { manualHost = it },
-                                label = { Text("Head Unit IP") },
+                                label = { Text(stringResource(R.string.projection_head_unit_ip)) },
                                 singleLine = true,
                                 enabled = !isActive,
                                 modifier = Modifier.weight(2f),
@@ -359,7 +368,7 @@ fun ProjectionSourceScreen(
                             OutlinedTextField(
                                 value = manualPort,
                                 onValueChange = { manualPort = it },
-                                label = { Text("Port") },
+                                label = { Text(stringResource(R.string.projection_port)) },
                                 singleLine = true,
                                 enabled = !isActive,
                                 modifier = Modifier.weight(1f),
@@ -374,25 +383,33 @@ fun ProjectionSourceScreen(
     }
 }
 
+@Composable
 internal fun transportLabel(transport: ProjectionTransport): String = when (transport) {
-    ProjectionTransport.USB_AOA -> "USB Cable (AOA 1.0/2.0)"
-    ProjectionTransport.TCP_WIFI -> "Wi-Fi / Hotspot (TCP + NSD)"
-    ProjectionTransport.WIFI_DIRECT -> "Wi-Fi Direct (P2P)"
-    ProjectionTransport.ADB_SOCKET -> "ADB Reverse Socket (Dev)"
+    ProjectionTransport.USB_AOA -> stringResource(R.string.projection_transport_usb_aoa)
+    ProjectionTransport.TCP_WIFI -> stringResource(R.string.projection_transport_tcp_wifi)
+    ProjectionTransport.WIFI_DIRECT -> stringResource(R.string.projection_transport_wifi_direct)
+    ProjectionTransport.ADB_SOCKET -> stringResource(R.string.projection_transport_adb)
 }
 
+@Composable
 internal fun transportHint(transport: ProjectionTransport): String = when (transport) {
-    ProjectionTransport.USB_AOA -> "Lowest latency (< 80 ms target), no Wi-Fi required"
-    ProjectionTransport.TCP_WIFI -> "Auto-discovers receivers on the same LAN or phone hotspot"
-    ProjectionTransport.WIFI_DIRECT -> "Direct peer-to-peer wireless link without a router"
-    ProjectionTransport.ADB_SOCKET -> "Developer loopback on port ${ProjectionPorts.ADB}"
+    ProjectionTransport.USB_AOA -> stringResource(R.string.projection_hint_usb_aoa)
+    ProjectionTransport.TCP_WIFI -> stringResource(R.string.projection_hint_tcp_wifi)
+    ProjectionTransport.WIFI_DIRECT -> stringResource(R.string.projection_hint_wifi_direct)
+    ProjectionTransport.ADB_SOCKET -> stringResource(R.string.projection_hint_adb, ProjectionPorts.ADB)
 }
 
+@Composable
 internal fun stateSummary(state: ProjectionSessionState): String = when (state) {
-    ProjectionSessionState.Idle -> "Idle · ready to project"
-    is ProjectionSessionState.Connecting -> "Connecting via ${transportLabel(state.transport)}…"
-    ProjectionSessionState.AwaitingPermission -> "Awaiting screen-capture consent for B2 mirror"
-    is ProjectionSessionState.Streaming -> "Streaming to ${state.peerName ?: "Head Unit"} (${state.config.width}×${state.config.height})"
-    is ProjectionSessionState.Error -> "Error: ${state.message}"
-    is ProjectionSessionState.Unavailable -> "Unavailable: ${state.reason}"
+    ProjectionSessionState.Idle -> stringResource(R.string.projection_state_idle)
+    is ProjectionSessionState.Connecting -> stringResource(R.string.projection_state_connecting, transportLabel(state.transport))
+    ProjectionSessionState.AwaitingPermission -> stringResource(R.string.projection_state_awaiting_permission)
+    is ProjectionSessionState.Streaming -> stringResource(
+        R.string.projection_state_streaming,
+        state.peerName ?: stringResource(R.string.projection_default_head_unit),
+        state.config.width,
+        state.config.height,
+    )
+    is ProjectionSessionState.Error -> stringResource(R.string.projection_state_error, state.message)
+    is ProjectionSessionState.Unavailable -> stringResource(R.string.projection_state_unavailable, state.reason)
 }

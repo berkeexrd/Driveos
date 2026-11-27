@@ -34,6 +34,7 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.layers.LineLayer
@@ -71,11 +72,14 @@ internal object MapLibreSupport {
 }
 
 /**
- * MapLibre GL full renderer hosted via [AndroidView]:
- * - Loads DriveOS-owned dark (`style_dark.json`) or day (`style_day.json`) style JSON with configured tile URL.
+ * MapLibre GL full renderer hosted via [AndroidView] in TextureView mode (`textureMode = true`):
+ * - TextureView avoids `SurfaceView` z-order / Compose `GraphicsLayer` (`glassBackdropSource`) blanking bugs
+ *   and allows real frosted-glass backdrop blur over the live vector map.
+ * - Loads DriveOS-owned dark (`style_dark.json`) or day (`style_day.json`) style JSON with OpenFreeMap tiles & glyphs.
  * - Draws route casing (`#0F2A66`, 13 dp) + accent fill (`9 dp`, round caps/joins) and updates accent dynamically
  *   without reloading the style.
- * - Smooth follow-vehicle heading-up camera (`FOLLOW_ZOOM = 16`, anchor shifted to 68% height) or bounds fit.
+ * - Smooth follow-vehicle heading-up camera (`FOLLOW_ZOOM = 16`, adaptive anchor) with clean initial city overview
+ *   before the first GPS lock arrives.
  * - Applies `setMaximumFps(state.maxFps)` from thermal/performance policy.
  * - Keeps OSM/OpenFreeMap attribution enabled.
  */
@@ -98,26 +102,66 @@ internal fun MapLibreMapRenderer(
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var loadedNight by remember { mutableStateOf<Boolean?>(null) }
+    var initializedCamera by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val mv = mapView
         if (mv == null) {
             onDispose { }
         } else {
+            var isStarted = false
+            var isResumed = false
+            val syncTo = { target: Lifecycle.State ->
+                if (target.isAtLeast(Lifecycle.State.STARTED) && !isStarted) {
+                    runCatching { mv.onStart() }
+                    isStarted = true
+                }
+                if (target.isAtLeast(Lifecycle.State.RESUMED) && !isResumed) {
+                    runCatching { mv.onResume() }
+                    isResumed = true
+                }
+            }
             val observer = LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_START -> runCatching { mv.onStart() }
-                    Lifecycle.Event.ON_RESUME -> runCatching { mv.onResume() }
-                    Lifecycle.Event.ON_PAUSE -> runCatching { mv.onPause() }
-                    Lifecycle.Event.ON_STOP -> runCatching { mv.onStop() }
+                    Lifecycle.Event.ON_START -> if (!isStarted) {
+                        runCatching { mv.onStart() }
+                        isStarted = true
+                    }
+                    Lifecycle.Event.ON_RESUME -> {
+                        if (!isStarted) {
+                            runCatching { mv.onStart() }
+                            isStarted = true
+                        }
+                        if (!isResumed) {
+                            runCatching { mv.onResume() }
+                            isResumed = true
+                        }
+                    }
+                    Lifecycle.Event.ON_PAUSE -> if (isResumed) {
+                        runCatching { mv.onPause() }
+                        isResumed = false
+                    }
+                    Lifecycle.Event.ON_STOP -> {
+                        if (isResumed) {
+                            runCatching { mv.onPause() }
+                            isResumed = false
+                        }
+                        if (isStarted) {
+                            runCatching { mv.onStop() }
+                            isStarted = false
+                        }
+                    }
                     Lifecycle.Event.ON_DESTROY -> runCatching { mv.onDestroy() }
                     else -> Unit
                 }
             }
+            // Catch up immediately because AndroidView mounts while the Activity is already RESUMED.
+            syncTo(lifecycleOwner.lifecycle.currentState)
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(observer)
-                runCatching { mv.onStop() }
+                if (isResumed) runCatching { mv.onPause() }
+                if (isStarted) runCatching { mv.onStop() }
                 runCatching { mv.onDestroy() }
             }
         }
@@ -145,6 +189,17 @@ internal fun MapLibreMapRenderer(
             loadedNight = state.isNight
             updateRouteLayer(style, state.route, state.accentArgb)
             updateVehicleLayer(style, state.vehicle?.location, state.vehicle?.headingDeg, state.accentArgb, density)
+            if (!initializedCamera && state.vehicle?.location == null && state.route == null) {
+                initializedCamera = true
+                map.moveCamera(
+                    CameraUpdateFactory.newCameraPosition(
+                        CameraPosition.Builder()
+                            .target(LatLng(DEFAULT_INITIAL_LAT, DEFAULT_INITIAL_LON))
+                            .zoom(DEFAULT_INITIAL_ZOOM)
+                            .build(),
+                    ),
+                )
+            }
             onMapReady()
         }
     }
@@ -157,10 +212,31 @@ internal fun MapLibreMapRenderer(
     }
 
     // Smooth camera tracking.
-    LaunchedEffect(mapLibreMap, loadedStyle, state.vehicle, state.route, state.followVehicle) {
+    LaunchedEffect(
+        mapLibreMap,
+        loadedStyle,
+        state.vehicle,
+        state.route,
+        state.followVehicle,
+        state.anchorXFraction,
+        state.anchorYFraction,
+    ) {
         val map = mapLibreMap ?: return@LaunchedEffect
         val mv = mapView ?: return@LaunchedEffect
-        updateCamera(map, mv, state.vehicle?.location, state.vehicle?.headingDeg, state.route, state.followVehicle, density)
+        if (state.vehicle?.location != null || state.route != null) {
+            initializedCamera = true
+            updateCamera(
+                map = map,
+                mapView = mv,
+                vehicle = state.vehicle?.location,
+                headingDeg = state.vehicle?.headingDeg,
+                route = state.route,
+                followVehicle = state.followVehicle,
+                anchorXFraction = state.anchorXFraction,
+                anchorYFraction = state.anchorYFraction,
+                density = density,
+            )
+        }
     }
 
     AndroidView(
@@ -168,9 +244,19 @@ internal fun MapLibreMapRenderer(
         factory = { ctx ->
             runCatching {
                 MapLibre.getInstance(ctx.applicationContext)
-                MapView(ctx).also { mv ->
+                val options = MapLibreMapOptions.createFromAttributes(ctx).apply {
+                    textureMode(true)
+                    camera(
+                        CameraPosition.Builder()
+                            .target(LatLng(DEFAULT_INITIAL_LAT, DEFAULT_INITIAL_LON))
+                            .zoom(DEFAULT_INITIAL_ZOOM)
+                            .build(),
+                    )
+                }
+                MapView(ctx, options).also { mv ->
                     mv.onCreate(null)
                     mv.setMaximumFps(state.maxFps.coerceIn(1, 120))
+                    mv.addOnDidFailLoadingMapListener { onFallbackToLite() }
                     mv.getMapAsync { map ->
                         map.uiSettings.apply {
                             isAttributionEnabled = true
@@ -188,6 +274,10 @@ internal fun MapLibreMapRenderer(
         },
     )
 }
+
+private const val DEFAULT_INITIAL_LAT = 41.0151
+private const val DEFAULT_INITIAL_LON = 28.9795
+private const val DEFAULT_INITIAL_ZOOM = 12.5
 
 private const val ROUTE_SOURCE_ID = "driveos-route-source"
 private const val ROUTE_CASING_LAYER_ID = "driveos-route-casing"
@@ -287,16 +377,21 @@ private fun updateCamera(
     headingDeg: Float?,
     route: Route?,
     followVehicle: Boolean,
+    anchorXFraction: Float,
+    anchorYFraction: Float,
     density: Float,
 ) {
     if (followVehicle && vehicle != null) {
-        val topPadding = (mapView.height * (MapDimens.FOLLOW_ANCHOR_Y - 0.5f) * 2f).coerceAtLeast(0f).toDouble()
+        val leftPad = (mapView.width * (anchorXFraction - 0.5f) * 2f).coerceAtLeast(0f).toDouble()
+        val rightPad = (mapView.width * (0.5f - anchorXFraction) * 2f).coerceAtLeast(0f).toDouble()
+        val topPad = (mapView.height * (anchorYFraction - 0.5f) * 2f).coerceAtLeast(0f).toDouble()
+        val bottomPad = (mapView.height * (0.5f - anchorYFraction) * 2f).coerceAtLeast(0f).toDouble()
         val pos = CameraPosition.Builder()
             .target(LatLng(vehicle.lat, vehicle.lon))
             .zoom(MapDimens.FOLLOW_ZOOM)
             .bearing((headingDeg ?: 0f).toDouble())
             .tilt(25.0)
-            .padding(0.0, topPadding, 0.0, 0.0)
+            .padding(leftPad, topPad, rightPad, bottomPad)
             .build()
         map.animateCamera(CameraUpdateFactory.newCameraPosition(pos), MapDimens.CAMERA_ANIMATION_MS)
         return

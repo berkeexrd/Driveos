@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Projection Source Screen -->
+    <string name="projection_source_title">Mode B · Project to Head Unit</string>
+    <string name="projection_start">Start Projection</string>
+    <string name="projection_stop">Stop Projection</string>
+    <string name="projection_manual_peer">Manual (%1$s)</string>
+    <string name="projection_encryption_header">Link Encryption (Optional)</string>
+    <string name="projection_pin_label">6-Digit Pairing PIN</string>
+    <string name="projection_pin_placeholder">Leave blank for unencrypted LAN</string>
+    <string name="projection_pin_active">Authenticated AES-256-GCM active for PIN %1$s.</string>
+    <string name="projection_pin_incomplete">Enter all 6 digits shown on the head unit.</string>
+    <string name="projection_pin_optional">Optional: enter the 6-digit PIN from the receiver to encrypt the link.</string>
+    <string name="projection_capture_header">Capture Pipeline</string>
+    <string name="projection_capture_b1">B1 · DriveOS UI</string>
+    <string name="projection_capture_b2">B2 · Screen Mirror</string>
+    <string name="projection_transport_header">Transport</string>
+    <string name="projection_discovered_header">Discovered Receivers</string>
+    <string name="projection_searching_receivers">Searching for DriveOS head units (_driveos._tcp)…</string>
+    <string name="projection_manual_ip_fallback">Manual IP fallback</string>
+    <string name="projection_head_unit_ip">Head Unit IP</string>
+    <string name="projection_port">Port</string>
+
+    <!-- Projection Transports & States -->
+    <string name="projection_transport_usb_aoa">USB Cable (AOA 1.0/2.0)</string>
+    <string name="projection_transport_tcp_wifi">Wi-Fi / Hotspot (TCP + NSD)</string>
+    <string name="projection_transport_wifi_direct">Wi-Fi Direct (P2P)</string>
+    <string name="projection_transport_adb">ADB Reverse Socket (Dev)</string>
+    <string name="projection_hint_usb_aoa">Lowest latency (&lt; 80 ms target), no Wi-Fi required</string>
+    <string name="projection_hint_tcp_wifi">Auto-discovers receivers on the same LAN or phone hotspot</string>
+    <string name="projection_hint_wifi_direct">Direct peer-to-peer wireless link without a router</string>
+    <string name="projection_hint_adb">Developer loopback on port %1$d</string>
+    <string name="projection_state_idle">Idle · ready to project</string>
+    <string name="projection_state_connecting">Connecting via %1$s…</string>
+    <string name="projection_state_awaiting_permission">Awaiting screen-capture consent for B2 mirror</string>
+    <string name="projection_state_streaming">Streaming to %1$s (%2$d×%3$d)</string>
+    <string name="projection_default_head_unit">Head Unit</string>
+    <string name="projection_state_error">Error: %1$s</string>
+    <string name="projection_state_unavailable">Unavailable: %1$s</string>
+
+    <!-- Projection Receiver Screen -->
+    <string name="projection_receiver_title">DriveOS Projection Receiver</string>
+    <string name="projection_receiver_transport_header">Receive Transport</string>
+    <string name="projection_receiver_hide_stats">Hide Stats</string>
+    <string name="projection_receiver_show_stats">Stats</string>
+    <string name="projection_receiver_disconnect">Disconnect</string>
+    <string name="projection_receiver_pin_display">AES-256-GCM PIN: %1$s</string>
+    <string name="projection_receiver_unencrypted">Unencrypted LAN (tap Generate PIN to encrypt)</string>
+    <string name="projection_receiver_generate_pin">Generate PIN</string>
+    <string name="projection_receiver_new_pin">New PIN</string>
+    <string name="projection_receiver_clear">Clear</string>
+    <string name="projection_receiver_listen">Listen for Phone</string>
+    <string name="projection_receiver_cancel">Cancel</string>
+
+    <!-- Projection Stats Overlay -->
+    <string name="projection_telemetry_title">Projection Telemetry</string>
+    <string name="projection_stat_bitrate">Bitrate</string>
+    <string name="projection_stat_encode">Encode</string>
+    <string name="projection_stat_decode">Decode</string>
+    <string name="projection_stat_rtt">RTT</string>
+    <string name="projection_stat_dropped">Dropped</string>
+    <string name="projection_stat_glass_to_glass">Est. glass-to-glass: %1$d ms (target &lt; %2$d ms)</string>
+    <string name="projection_stat_static_skip">Static skip: %1$d</string>
+
+    <!-- Default Virtual Display Content Provider -->
+    <string name="projection_default_active_title">DriveOS Projection Active</string>
+    <string name="projection_default_virtual_display">Virtual Display %1$d×%2$d dp</string>
+
+    <!-- Foreground Service -->
+    <string name="projection_service_channel_name">DriveOS Projection</string>
+    <string name="projection_service_channel_desc">Active phone-to-head-unit projection session</string>
+    <string name="projection_service_default_status">Projecting DriveOS to head unit</string>
+    <string name="projection_service_stop">Stop</string>
+
+    <!-- Receiver Status Messages -->
+    <string name="projection_receiver_status_ready">Ready to receive DriveOS projection</string>
+    <string name="projection_receiver_status_waiting_usb">Waiting for phone over USB (AOA)…</string>
+    <string name="projection_receiver_status_advertising_lan">Advertising DriveOS receiver on LAN (port %1$d)…</string>
+    <string name="projection_receiver_status_wifi_direct">Starting Wi-Fi Direct group…</string>
+    <string name="projection_receiver_status_adb">Connecting via ADB loopback (%1$s:%2$d)…</string>
+    <string name="projection_receiver_status_stopped">Stopped</string>
+    <string name="projection_receiver_status_auth_pin">Authenticating AES-256-GCM pairing PIN…</string>
+    <string name="projection_receiver_status_receiving">Receiving %1$d×%2$d @ %3$d fps</string>
+    <string name="projection_receiver_status_disconnected">Disconnected: %1$s</string>
+    <string name="projection_receiver_status_ended">Session ended (%1$s)</string>
+    <string name="projection_receiver_status_closed">closed</string>
+    <string name="projection_receiver_status_connected">Connected to %1$s; waiting for video…</string>
+    <string name="projection_receiver_status_failed">Receiver failed</string>
+    <string name="projection_receiver_status_wifi_direct_ready">Wi-Fi Direct ready (%1$s); waiting for phone…</string>
+</resources>

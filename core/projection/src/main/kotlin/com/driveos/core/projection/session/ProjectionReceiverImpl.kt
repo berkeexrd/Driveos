@@ -14,6 +14,7 @@ import com.driveos.core.model.ProjectionSessionState
 import com.driveos.core.model.ProjectionStats
 import com.driveos.core.model.ProjectionTransport
 import com.driveos.core.model.VideoCodec
+import com.driveos.core.projection.R
 import com.driveos.core.projection.abr.LatencyBudgetModel
 import com.driveos.core.projection.abr.LatencyEstimate
 import com.driveos.core.projection.abr.LatencyInputs
@@ -81,7 +82,7 @@ class ProjectionReceiverImpl @Inject constructor(
     private val _stats = MutableStateFlow(ProjectionStats.Zero)
     override val stats: StateFlow<ProjectionStats> = _stats.asStateFlow()
 
-    private val _statusMessage = MutableStateFlow("Ready to receive DriveOS projection")
+    private val _statusMessage = MutableStateFlow(context.getString(R.string.projection_receiver_status_ready))
     val statusMessage: StateFlow<String> = _statusMessage.asStateFlow()
 
     private val _latencyEstimate = MutableStateFlow<LatencyEstimate?>(null)
@@ -173,10 +174,10 @@ class ProjectionReceiverImpl @Inject constructor(
         _state.value = ProjectionSessionState.Connecting(transport)
         _stats.value = ProjectionStats.Zero
         _statusMessage.value = when (transport) {
-            ProjectionTransport.USB_AOA -> "Waiting for phone over USB (AOA)…"
-            ProjectionTransport.TCP_WIFI -> "Advertising DriveOS receiver on LAN (port ${ProjectionPorts.TCP_SINK})…"
-            ProjectionTransport.WIFI_DIRECT -> "Starting Wi-Fi Direct group…"
-            ProjectionTransport.ADB_SOCKET -> "Connecting via ADB loopback ($adbHost:$adbPort)…"
+            ProjectionTransport.USB_AOA -> context.getString(R.string.projection_receiver_status_waiting_usb)
+            ProjectionTransport.TCP_WIFI -> context.getString(R.string.projection_receiver_status_advertising_lan, ProjectionPorts.TCP_SINK)
+            ProjectionTransport.WIFI_DIRECT -> context.getString(R.string.projection_receiver_status_wifi_direct)
+            ProjectionTransport.ADB_SOCKET -> context.getString(R.string.projection_receiver_status_adb, adbHost, adbPort)
         }
         sessionJob = appScope.launch(ioDispatcher) {
             runSession(transport)
@@ -212,7 +213,7 @@ class ProjectionReceiverImpl @Inject constructor(
         _state.value = ProjectionSessionState.Idle
         _stats.value = ProjectionStats.Zero
         _latencyEstimate.value = null
-        _statusMessage.value = "Stopped"
+        _statusMessage.value = context.getString(R.string.projection_receiver_status_stopped)
     }
 
     private suspend fun runSession(transport: ProjectionTransport) {
@@ -220,7 +221,7 @@ class ProjectionReceiverImpl @Inject constructor(
             val rawLink = acceptOrConnectLink(transport)
             val pin = _pairingPin.value
             val link = if (pin != null) {
-                _statusMessage.value = "Authenticating AES-256-GCM pairing PIN…"
+                _statusMessage.value = context.getString(R.string.projection_receiver_status_auth_pin)
                 EncryptedProjectionLink(rawLink, pin = pin, isInitiator = false).also { encrypted ->
                     try {
                         encrypted.performHandshake()
@@ -250,7 +251,12 @@ class ProjectionReceiverImpl @Inject constructor(
                         config = config.toProjectionConfig(),
                         peerName = peerName,
                     )
-                    _statusMessage.value = "Receiving ${config.width}×${config.height} @ ${config.fps} fps"
+                    _statusMessage.value = context.getString(
+                        R.string.projection_receiver_status_receiving,
+                        config.width,
+                        config.height,
+                        config.fps,
+                    )
                     synchronized(decoderLock) {
                         val s = attachedSurface
                         if (s != null && s.isValid) {
@@ -291,11 +297,15 @@ class ProjectionReceiverImpl @Inject constructor(
                 override fun onClosed(reason: ByeReason?, detail: String?, error: Throwable?) {
                     sessionJob?.cancel()
                     if (error != null && _state.value !is ProjectionSessionState.Idle) {
-                        _state.value = ProjectionSessionState.Error(detail ?: error.message ?: "Disconnected", recoverable = true)
-                        _statusMessage.value = "Disconnected: ${detail ?: error.message}"
+                        val cause = detail ?: error.message ?: context.getString(R.string.projection_receiver_disconnect)
+                        _state.value = ProjectionSessionState.Error(cause, recoverable = true)
+                        _statusMessage.value = context.getString(R.string.projection_receiver_status_disconnected, cause)
                     } else if (_state.value is ProjectionSessionState.Streaming) {
                         _state.value = ProjectionSessionState.Idle
-                        _statusMessage.value = "Session ended (${reason?.name ?: "closed"})"
+                        _statusMessage.value = context.getString(
+                            R.string.projection_receiver_status_ended,
+                            reason?.name ?: context.getString(R.string.projection_receiver_status_closed),
+                        )
                     }
                 }
             }
@@ -303,7 +313,10 @@ class ProjectionReceiverImpl @Inject constructor(
             endpoint = SinkEndpoint(ProtocolConnection(link), localCaps, listener)
             activeEndpoint = endpoint
             val sourceCaps = endpoint.handshake(HANDSHAKE_TIMEOUT_MS)
-            _statusMessage.value = "Connected to ${sourceCaps.deviceName.ifBlank { link.peerName }}; waiting for video…"
+            _statusMessage.value = context.getString(
+                R.string.projection_receiver_status_connected,
+                sourceCaps.deviceName.ifBlank { link.peerName },
+            )
 
             // Periodic feedback (500 ms) + ping / stats update (1 s).
             var tick = 0
@@ -360,8 +373,9 @@ class ProjectionReceiverImpl @Inject constructor(
             throw e
         } catch (e: Throwable) {
             Log.w(TAG, "Projection receiver session ended: ${e.message}", e)
-            _state.value = ProjectionSessionState.Error(e.message ?: "Receiver failed", recoverable = true)
-            _statusMessage.value = e.message ?: "Receiver failed"
+            val errMsg = e.message ?: context.getString(R.string.projection_receiver_status_failed)
+            _state.value = ProjectionSessionState.Error(errMsg, recoverable = true)
+            _statusMessage.value = errMsg
         } finally {
             teardownResources(ByeReason.USER_STOPPED, "Receiver closed")
         }
@@ -402,7 +416,7 @@ class ProjectionReceiverImpl @Inject constructor(
             activeServer = server
             val name = "DriveOS-${Build.MODEL}".take(32)
             activeAdvertisement = wifiDirect.advertiseAsSink(name, server.localPort)
-            _statusMessage.value = "Wi-Fi Direct ready ($name); waiting for phone…"
+            _statusMessage.value = context.getString(R.string.projection_receiver_status_wifi_direct_ready, name)
             server.acceptOne(ProjectionTransport.WIFI_DIRECT)
         }
         ProjectionTransport.ADB_SOCKET -> connectTcp(adbHost, adbPort, ProjectionTransport.ADB_SOCKET)

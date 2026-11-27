@@ -88,10 +88,12 @@ internal fun LiteMapRenderer(
     }
 
     val smoothHeading = AngleMath.normalize(headingAnim.value)
+    val effectiveLocation = state.vehicle?.location
+        ?: if (state.route == null) com.driveos.core.model.GeoPoint(41.0151, 28.9795) else null
     val camera = remember(
         viewportSize,
         density,
-        state.vehicle?.location,
+        effectiveLocation,
         smoothHeading,
         state.route?.geometry,
         state.followVehicle,
@@ -102,10 +104,10 @@ internal fun LiteMapRenderer(
             viewW = viewportSize.width.toFloat(),
             viewH = viewportSize.height.toFloat(),
             density = density,
-            vehicle = state.vehicle?.location,
+            vehicle = effectiveLocation,
             headingDeg = smoothHeading,
             route = state.route?.geometry,
-            follow = state.followVehicle,
+            follow = state.followVehicle && state.vehicle?.location != null,
             anchorXFraction = state.anchorXFraction,
             anchorYFraction = state.anchorYFraction,
         )

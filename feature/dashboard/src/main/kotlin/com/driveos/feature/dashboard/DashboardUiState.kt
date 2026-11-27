@@ -1,5 +1,6 @@
 package com.driveos.feature.dashboard
 
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import com.driveos.core.model.AmbientSource
@@ -55,6 +56,13 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+/** Resource-backed or dynamic user-facing UI text resolved in Compose with the active locale. */
+@Immutable
+sealed interface UiText {
+    data class Resource(@StringRes val resId: Int, val args: List<Any> = emptyList()) : UiText
+    data class Dynamic(val text: String) : UiText
+}
+
 /** Active full-screen Mode B projection overlay role. */
 enum class ProjectionOverlayMode {
     SOURCE,
@@ -79,10 +87,10 @@ data class DashboardOverlayState(
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val searchResults: List<GeocodeResult> = emptyList(),
-    val searchError: String? = null,
+    val searchError: UiText? = null,
     val installedNavApps: List<NavApp> = listOf(NavApp.BUILT_IN),
     val availableObdDevices: List<ObdDevice> = emptyList(),
-    val bannerMessage: String? = null,
+    val bannerMessage: UiText? = null,
 )
 
 /**
