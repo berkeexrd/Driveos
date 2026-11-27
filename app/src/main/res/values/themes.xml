@@ -1,0 +1,10 @@
+<resources>
+    <!-- Window theme only; all UI is Compose. Dark map background avoids a white flash at cold start. -->
+    <style name="Theme.DriveOS" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/driveos_map_bg</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="28" xmlns:tools="http://schemas.android.com/tools">shortEdges</item>
+    </style>
+    <color name="driveos_map_bg">#FF0C0F13</color>
+</resources>

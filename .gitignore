@@ -1,0 +1,20 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+# Kotlin
+.kotlin/
+# IDE
+*.iml
+.idea/
+.vscode/
+.DS_Store
+# Roborazzi intermediate outputs (goldens under src/test/screenshots are tracked)
+**/build/outputs/roborazzi/

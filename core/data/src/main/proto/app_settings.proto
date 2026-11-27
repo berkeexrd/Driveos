@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+// Proto DataStore schema for app-global settings (owned by :core:data; extend additively,
+// never reuse field numbers).
+option java_package = "com.driveos.core.data.proto";
+option java_multiple_files = true;
+
+message AppSettingsProto {
+  string active_profile_id = 1;
+  bool onboarding_completed = 2;
+  bool telemetry_enabled = 3;
+  string last_dock_destination = 4;
+}
