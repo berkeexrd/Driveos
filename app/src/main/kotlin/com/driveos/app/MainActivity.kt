@@ -1,6 +1,7 @@
 package com.driveos.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -129,6 +130,9 @@ class MainActivity : ComponentActivity() {
         refreshPermissions()
     }
 
+    // Public android.app.Activity.dispatchKeyEvent override; androidx.core.app.ComponentActivity marks it
+    // @RestrictTo(LIBRARY_GROUP_PREFIX) (known AndroidX issue b/143903025).
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val mapped = VehicleKeyEventMapper.mapKeyCode(event.keyCode, event.action, event.repeatCount)
         if (mapped != null) {

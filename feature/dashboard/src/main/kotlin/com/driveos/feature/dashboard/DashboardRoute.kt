@@ -13,7 +13,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -121,8 +120,9 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
     }
 
     // Real installed launcher apps queried from PackageManager (loaded off main thread).
-    val installedApps by produceState<List<LauncherAppItem>>(initialValue = emptyList(), context) {
-        value = withContext(Dispatchers.IO) { queryLauncherApps(context) }
+    var installedApps by remember { mutableStateOf<List<LauncherAppItem>>(emptyList()) }
+    LaunchedEffect(context) {
+        installedApps = withContext(Dispatchers.IO) { queryLauncherApps(context) }
     }
 
     AdaptiveLayoutHost(modifier = modifier) { layoutInfo ->

@@ -18,9 +18,11 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +38,7 @@ import androidx.window.layout.WindowInfoTracker
 import androidx.window.layout.WindowLayoutInfo
 import androidx.window.layout.WindowMetricsCalculator
 import com.driveos.core.model.LayoutMode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -156,14 +159,19 @@ fun AdaptiveLayoutHost(
 fun rememberPosture(): Posture {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    val posture by produceState<Posture>(Posture.Normal, context, density) {
-        val activity = context.findActivity() ?: return@produceState
-        runCatching {
+    var posture by remember(context, density) { mutableStateOf<Posture>(Posture.Normal) }
+    LaunchedEffect(context, density) {
+        val activity = context.findActivity() ?: return@LaunchedEffect
+        try {
             WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity)
                 .map { postureFrom(it, density) }
                 .distinctUntilChanged()
                 .catch { emit(Posture.Normal) }
-                .collect { value = it }
+                .collect { posture = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            posture = Posture.Normal
         }
     }
     return posture

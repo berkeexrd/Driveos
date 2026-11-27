@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MissingLeanbackLauncher">
 
+    <!-- AAOS Car App Library package (not Android TV); leanback required="false" is declared per AAOS spec. -->
     <uses-feature
         android:name="android.hardware.type.automotive"
         android:required="true" />
@@ -16,6 +19,9 @@
         android:required="false" />
     <uses-feature
         android:name="android.hardware.screen.landscape"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.location.gps"
         android:required="false" />
 
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
