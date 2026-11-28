@@ -46,11 +46,25 @@ jobs:
         id: signing
         env:
           KEYSTORE_B64: ${{ secrets.DRIVEOS_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.DRIVEOS_KEYSTORE_PASSWORD }}
+          RAW_ALIAS: ${{ secrets.DRIVEOS_KEY_ALIAS }}
         run: |
           if [[ -n "${KEYSTORE_B64}" ]]; then
             KEYSTORE_PATH="${RUNNER_TEMP}/driveos-release.p12"
-            printf '%s' "${KEYSTORE_B64}" | base64 --decode > "${KEYSTORE_PATH}"
+            printf '%s' "${KEYSTORE_B64}" | tr -d ' \t\r\n' | base64 --decode > "${KEYSTORE_PATH}"
+            RESOLVED_ALIAS="$(printf '%s' "${RAW_ALIAS}" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            if ! keytool -list -keystore "${KEYSTORE_PATH}" -storepass:env STORE_PASS -alias "${RESOLVED_ALIAS}" >/dev/null 2>&1; then
+              DETECTED_ALIAS="$(keytool -list -keystore "${KEYSTORE_PATH}" -storepass:env STORE_PASS 2>/dev/null \
+                | awk -F',' '/PrivateKeyEntry/{print $1; exit}' \
+                | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+              if [[ -n "${DETECTED_ALIAS}" ]]; then
+                echo "::add-mask::${DETECTED_ALIAS}"
+                echo "Configured key alias did not match; resolved PrivateKeyEntry alias from keystore."
+                RESOLVED_ALIAS="${DETECTED_ALIAS}"
+              fi
+            fi
             echo "keystore_file=${KEYSTORE_PATH}" >> "$GITHUB_OUTPUT"
+            echo "key_alias=${RESOLVED_ALIAS}" >> "$GITHUB_OUTPUT"
             echo "Release signing keystore prepared."
           else
             echo "No release keystore secret configured; falling back to debug signing."
@@ -60,7 +74,7 @@ jobs:
         env:
           DRIVEOS_KEYSTORE_FILE: ${{ steps.signing.outputs.keystore_file }}
           DRIVEOS_KEYSTORE_PASSWORD: ${{ secrets.DRIVEOS_KEYSTORE_PASSWORD }}
-          DRIVEOS_KEY_ALIAS: ${{ secrets.DRIVEOS_KEY_ALIAS }}
+          DRIVEOS_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
           DRIVEOS_KEY_PASSWORD: ${{ secrets.DRIVEOS_KEY_PASSWORD }}
         run: ./gradlew :app:assembleRelease :app:assembleDebug :automotive:assembleDebug --console=plain
 
