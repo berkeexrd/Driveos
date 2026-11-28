@@ -76,7 +76,7 @@ jobs:
           DRIVEOS_KEYSTORE_PASSWORD: ${{ secrets.DRIVEOS_KEYSTORE_PASSWORD }}
           DRIVEOS_KEY_ALIAS: ${{ steps.signing.outputs.key_alias }}
           DRIVEOS_KEY_PASSWORD: ${{ secrets.DRIVEOS_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleRelease :app:assembleDebug :automotive:assembleDebug --console=plain
+        run: ./gradlew :app:assembleRelease :app:assembleDebug :automotive:assembleRelease :automotive:assembleDebug --console=plain
 
       - name: Clean up temporary keystore
         if: always() && steps.signing.outputs.keystore_file != ''
@@ -98,6 +98,7 @@ jobs:
 
           cp app/build/outputs/apk/release/app-release.apk "dist/${PREFIX}-release.apk"
           cp app/build/outputs/apk/debug/app-debug.apk "dist/${PREFIX}-debug.apk"
+          cp automotive/build/outputs/apk/release/automotive-release.apk "dist/${PREFIX}-automotive-release.apk"
           cp automotive/build/outputs/apk/debug/automotive-debug.apk "dist/${PREFIX}-automotive-debug.apk"
 
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
@@ -124,9 +125,10 @@ jobs:
           **Latest commit:** \`${SHORT_SHA}\` — ${COMMIT_MSG}
 
           ### Included APKs
-          - **\`*-release.apk\` (Recommended — Phone & Android Head Unit, Modes A/C/B/D):** R8 full-mode optimized, single DEX, minSdk 26 (Android 8.0+).
-          - **\`*-debug.apk\`:** Unminified debug build for testing and ADB diagnostics.
-          - **\`*-automotive-debug.apk\`:** Dedicated Android Automotive OS (AAOS) build, minSdk 29 (Android 10+).
+          - **\`*-release.apk\` (Recommended — Phone, Android Head Units & Android Auto, Modes A/C/B/D):** Signed, R8 full-mode optimized, minSdk 26 (Android 8.0+).
+          - **\`*-automotive-release.apk\` (Recommended for AAOS):** Signed, R8 full-mode optimized dedicated Android Automotive OS (Google Built-in) build, minSdk 29 (Android 10+).
+          - **\`*-debug.apk\`:** Unminified phone/head-unit debug build for testing and ADB diagnostics.
+          - **\`*-automotive-debug.apk\`:** Unminified AAOS debug build for emulators and ADB diagnostics.
           - **\`SHA256SUMS.txt\`:** SHA-256 integrity checksums for all APKs.
 
           ### Highlights
