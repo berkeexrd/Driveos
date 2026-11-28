@@ -109,6 +109,7 @@ data class DashboardOverlayState(
     val droppedPin: DroppedPinState? = null,
     val mapStyle: com.driveos.core.map.settings.MapStylePreset = com.driveos.core.map.settings.MapStylePreset.AUTO,
     val voiceMode: com.driveos.core.map.settings.VoiceGuidanceMode = com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL,
+    val voiceProfile: com.driveos.core.map.settings.NavVoiceProfile = com.driveos.core.map.settings.NavVoiceProfile.NISA,
     val customTtsUrl: String = "",
     val customTtsApiKey: String = "",
     val customTtsModel: String = com.driveos.core.map.settings.MapEndpoints.DEFAULT_CUSTOM_TTS_MODEL,
@@ -263,6 +264,7 @@ sealed interface DashboardEvent {
     data object ToggleDayNight : DashboardEvent
     data class SetMapStyle(val style: com.driveos.core.map.settings.MapStylePreset) : DashboardEvent
     data class SetVoiceMode(val mode: com.driveos.core.map.settings.VoiceGuidanceMode) : DashboardEvent
+    data class SetVoiceProfile(val profile: com.driveos.core.map.settings.NavVoiceProfile) : DashboardEvent
     data object CycleVoiceMode : DashboardEvent
     data object PreviewNavVoice : DashboardEvent
     data class UpdateCustomTts(

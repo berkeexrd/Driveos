@@ -440,4 +440,8 @@
     <string name="nav_arrived_done">Done</string>
     <string name="nav_demo_banner_start">Live drive simulation started</string>
     <string name="nav_alt_switched_banner">Switched to alternative route</string>
+    <string name="settings_ai_voice_speaker_label">Turkish Voice Speaker</string>
+    <string name="voice_profile_nisa">Nisa · Calm</string>
+    <string name="voice_profile_defne">Defne · Bright</string>
+    <string name="voice_profile_mert">Mert · Male</string>
 </resources>

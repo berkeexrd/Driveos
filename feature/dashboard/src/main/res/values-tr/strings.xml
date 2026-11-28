@@ -440,4 +440,8 @@
     <string name="nav_arrived_done">Tamam</string>
     <string name="nav_demo_banner_start">Canlı sürüş simülasyonu başlatıldı</string>
     <string name="nav_alt_switched_banner">Alternatif rotaya geçildi</string>
+    <string name="settings_ai_voice_speaker_label">Spiker Sesi (Türkçe)</string>
+    <string name="voice_profile_nisa">Nisa · Sakin</string>
+    <string name="voice_profile_defne">Defne · Canlı</string>
+    <string name="voice_profile_mert">Mert · Erkek</string>
 </resources>

@@ -503,11 +503,22 @@ class DashboardViewModelTest {
         }
         runCurrent()
 
-        // Default AI_NEURAL mode -> CycleVoiceMode cycles cleanly & mutes playback
+        // Default AI_NEURAL mode + NISA speaker -> SetVoiceProfile switches & plays instant preview
         assertThat(vm.uiState.value.overlay.voiceMode).isEqualTo(com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL)
+        assertThat(vm.uiState.value.overlay.voiceProfile).isEqualTo(com.driveos.core.map.settings.NavVoiceProfile.NISA)
+        vm.onEvent(DashboardEvent.SetVoiceProfile(com.driveos.core.map.settings.NavVoiceProfile.DEFNE))
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.voiceProfile).isEqualTo(com.driveos.core.map.settings.NavVoiceProfile.DEFNE)
+        assertThat(navVoiceController.previewCount).isEqualTo(1)
+
+        vm.onEvent(DashboardEvent.SetVoiceProfile(com.driveos.core.map.settings.NavVoiceProfile.MERT))
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.voiceProfile).isEqualTo(com.driveos.core.map.settings.NavVoiceProfile.MERT)
+        assertThat(navVoiceController.previewCount).isEqualTo(2)
+
         vm.onEvent(DashboardEvent.PreviewNavVoice)
         runCurrent()
-        assertThat(navVoiceController.previewCount).isEqualTo(1)
+        assertThat(navVoiceController.previewCount).isEqualTo(3)
 
         vm.onEvent(DashboardEvent.CycleVoiceMode)
         runCurrent()

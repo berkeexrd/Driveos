@@ -1836,6 +1836,27 @@ private fun SettingsOverlayContent(
                 )
             }
         }
+        if (uiState.overlay.voiceMode == com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL) {
+            Text(
+                stringResource(R.string.settings_ai_voice_speaker_label),
+                style = DriveTheme.typography.labelLarge,
+                color = c.textPrimary,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                com.driveos.core.map.settings.NavVoiceProfile.entries.forEach { profile ->
+                    val isPicked = uiState.overlay.voiceProfile == profile
+                    DriveButton(
+                        text = profile.localizedLabel(),
+                        glyph = if (isPicked) DriveGlyph.CHECK else DriveGlyph.USER,
+                        style = if (isPicked) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
+                        onClick = { onEvent(DashboardEvent.SetVoiceProfile(profile)) },
+                    )
+                }
+            }
+        }
         if (editable && uiState.overlay.voiceMode == com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL) {
             DriveButton(
                 text = stringResource(R.string.settings_ai_voice_cloud_toggle),

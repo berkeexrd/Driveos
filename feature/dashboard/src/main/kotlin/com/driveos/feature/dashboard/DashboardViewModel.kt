@@ -103,6 +103,7 @@ class DashboardViewModel @Inject constructor(
             DashboardOverlayState(
                 mapStyle = ep.mapStyle,
                 voiceMode = ep.voiceMode,
+                voiceProfile = ep.voiceProfile,
                 customTtsUrl = ep.customTtsUrl,
                 customTtsApiKey = ep.customTtsApiKey,
                 customTtsModel = ep.customTtsModel,
@@ -291,6 +292,7 @@ class DashboardViewModel @Inject constructor(
                         it.copy(
                             mapStyle = ep.mapStyle,
                             voiceMode = ep.voiceMode,
+                            voiceProfile = ep.voiceProfile,
                             customTtsUrl = ep.customTtsUrl,
                             customTtsApiKey = ep.customTtsApiKey,
                             customTtsModel = ep.customTtsModel,
@@ -576,6 +578,15 @@ class DashboardViewModel @Inject constructor(
                 overlayState.update { it.copy(voiceMode = event.mode) }
                 if (event.mode == VoiceGuidanceMode.MUTED) {
                     navVoiceController.stop()
+                }
+            }
+            is DashboardEvent.SetVoiceProfile -> {
+                mapServiceSettings.update { it.copy(voiceProfile = event.profile) }
+                overlayState.update { it.copy(voiceProfile = event.profile) }
+                if (overlayState.value.voiceMode != VoiceGuidanceMode.MUTED) {
+                    viewModelScope.launch {
+                        navVoiceController.previewSample(isTurkish = true)
+                    }
                 }
             }
             DashboardEvent.CycleVoiceMode -> {

@@ -45,6 +45,18 @@ enum class VoiceGuidanceMode {
     MUTED,
 }
 
+/** Studio-mastered built-in Turkish Neural AI speaker voices. */
+enum class NavVoiceProfile(val assetFolder: String) {
+    /** Nisa (Supertonic 3 F2): calm, soft studio female voice (default). */
+    NISA("nisa"),
+
+    /** Defne (Pocket-TTS TR female_1): bright, energetic natural Turkish female voice. */
+    DEFNE("defne"),
+
+    /** Mert (Supertonic 3 M1): balanced, modern studio male voice. */
+    MERT("mert"),
+}
+
 /**
  * Network endpoints and navigation presentation preferences used by :core:map.
  */
@@ -58,6 +70,7 @@ data class MapEndpoints(
     val userAgent: String = userAgentFor("dev"),
     val mapStyle: MapStylePreset = MapStylePreset.AUTO,
     val voiceMode: VoiceGuidanceMode = VoiceGuidanceMode.AI_NEURAL,
+    val voiceProfile: NavVoiceProfile = NavVoiceProfile.NISA,
     val customTtsUrl: String = "",
     val customTtsApiKey: String = "",
     val customTtsModel: String = DEFAULT_CUSTOM_TTS_MODEL,
@@ -143,6 +156,7 @@ class SharedPrefsMapServiceSettings @Inject constructor(
             .putString(KEY_VALHALLA, e.valhallaUrl)
             .putString(KEY_MAP_STYLE, e.mapStyle.name)
             .putString(KEY_VOICE_MODE, e.voiceMode.name)
+            .putString(KEY_VOICE_PROFILE, e.voiceProfile.name)
             .putString(KEY_CUSTOM_TTS_URL, e.customTtsUrl)
             .putString(KEY_CUSTOM_TTS_KEY, e.customTtsApiKey)
             .putString(KEY_CUSTOM_TTS_MODEL, e.customTtsModel)
@@ -170,6 +184,9 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         voiceMode = prefs.getString(KEY_VOICE_MODE, null)
             ?.let { name -> VoiceGuidanceMode.entries.firstOrNull { it.name == name } }
             ?: defaults.voiceMode,
+        voiceProfile = prefs.getString(KEY_VOICE_PROFILE, null)
+            ?.let { name -> NavVoiceProfile.entries.firstOrNull { it.name == name } }
+            ?: defaults.voiceProfile,
         customTtsUrl = prefs.getString(KEY_CUSTOM_TTS_URL, null) ?: defaults.customTtsUrl,
         customTtsApiKey = prefs.getString(KEY_CUSTOM_TTS_KEY, null) ?: defaults.customTtsApiKey,
         customTtsModel = prefs.getString(KEY_CUSTOM_TTS_MODEL, null) ?: defaults.customTtsModel,
@@ -185,6 +202,7 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         private const val KEY_VALHALLA = "valhalla_url"
         private const val KEY_MAP_STYLE = "map_style_preset"
         private const val KEY_VOICE_MODE = "voice_guidance_mode"
+        private const val KEY_VOICE_PROFILE = "nav_voice_profile"
         private const val KEY_CUSTOM_TTS_URL = "custom_tts_url"
         private const val KEY_CUSTOM_TTS_KEY = "custom_tts_key"
         private const val KEY_CUSTOM_TTS_MODEL = "custom_tts_model"

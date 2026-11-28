@@ -98,8 +98,8 @@ class NavigationVoiceEngine @Inject constructor(
                             false
                         }
                         if (!playedCloud) {
-                            val langDir = if (announcement.isTurkish) "tr" else "en"
-                            val ok = playAssetClip("voice/$langDir/${announcement.clipId}.m4a")
+                            val assetPath = resolveBundledClipPath(ep, announcement)
+                            val ok = playAssetClip(assetPath)
                             if (!ok) {
                                 speakNeuralOnDevice(announcement.spokenText, announcement.isTurkish)
                             }
@@ -109,8 +109,7 @@ class NavigationVoiceEngine @Inject constructor(
                         playAssetClip(announcement.chime.assetPath)
                         val spoke = speakNeuralOnDevice(announcement.spokenText, announcement.isTurkish)
                         if (!spoke) {
-                            val langDir = if (announcement.isTurkish) "tr" else "en"
-                            playAssetClip("voice/$langDir/${announcement.clipId}.m4a")
+                            playAssetClip(resolveBundledClipPath(ep, announcement))
                         }
                     }
                     VoiceGuidanceMode.MUTED -> Unit
@@ -121,6 +120,13 @@ class NavigationVoiceEngine @Inject constructor(
             Unit
         }
     }
+
+    private fun resolveBundledClipPath(ep: MapEndpoints, announcement: NavigationAnnouncement): String =
+        if (announcement.isTurkish) {
+            "voice/tr/${ep.voiceProfile.assetFolder}/${announcement.clipId}.m4a"
+        } else {
+            "voice/en/${announcement.clipId}.m4a"
+        }
 
     override suspend fun previewSample(isTurkish: Boolean) {
         announce(NavigationAnnouncementPlanner.sampleAnnouncement(isTurkish))

@@ -125,6 +125,13 @@ internal fun com.driveos.core.map.settings.VoiceGuidanceMode.localizedLabel(): S
 }
 
 @Composable
+internal fun com.driveos.core.map.settings.NavVoiceProfile.localizedLabel(): String = when (this) {
+    com.driveos.core.map.settings.NavVoiceProfile.NISA -> stringResource(R.string.voice_profile_nisa)
+    com.driveos.core.map.settings.NavVoiceProfile.DEFNE -> stringResource(R.string.voice_profile_defne)
+    com.driveos.core.map.settings.NavVoiceProfile.MERT -> stringResource(R.string.voice_profile_mert)
+}
+
+@Composable
 internal fun LayoutMode.localizedLabel(): String = when (this) {
     LayoutMode.COMPACT_LANDSCAPE -> stringResource(R.string.enum_layout_compact)
     LayoutMode.STANDARD_LANDSCAPE -> stringResource(R.string.enum_layout_standard)
