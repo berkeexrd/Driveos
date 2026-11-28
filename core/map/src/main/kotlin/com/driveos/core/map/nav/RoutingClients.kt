@@ -55,18 +55,21 @@ class RoutingClient internal constructor(
     private val rateMutex = Mutex()
     private var lastRequestElapsedMs: Long = Long.MIN_VALUE
 
-    suspend fun computeRoute(origin: GeoPoint, destination: GeoPoint): Result<Route> = withContext(io) {
+    suspend fun computeRoute(origin: GeoPoint, destination: GeoPoint): Result<Route> =
+        computeRoutes(origin, destination).map { it.first() }
+
+    suspend fun computeRoutes(origin: GeoPoint, destination: GeoPoint): Result<List<Route>> = withContext(io) {
         val ep = settings.endpoints.value
         runCatching {
             when (ep.routingProvider) {
-                RoutingProvider.OSRM -> requestOsrm(ep, origin, destination)
-                RoutingProvider.VALHALLA -> requestValhalla(ep, origin, destination)
+                RoutingProvider.OSRM -> requestOsrmRoutes(ep, origin, destination)
+                RoutingProvider.VALHALLA -> listOf(requestValhalla(ep, origin, destination))
             }
         }
     }
 
-    private suspend fun requestOsrm(ep: MapEndpoints, origin: GeoPoint, destination: GeoPoint): Route {
-        val url = buildOsrmUrl(ep.osrmUrl, origin, destination)
+    private suspend fun requestOsrmRoutes(ep: MapEndpoints, origin: GeoPoint, destination: GeoPoint): List<Route> {
+        val url = buildOsrmUrl(ep.osrmUrl, origin, destination, alternatives = true)
         val resp = executeThrottled(
             HttpRequest(
                 url = url,
@@ -78,7 +81,7 @@ class RoutingClient internal constructor(
             ),
         )
         if (!resp.isSuccessful) throw IOException("OSRM HTTP ${resp.code}")
-        return parseOsrmRoute(resp.bodyString())
+        return parseOsrmRoutes(resp.bodyString())
     }
 
     private suspend fun requestValhalla(ep: MapEndpoints, origin: GeoPoint, destination: GeoPoint): Route {
@@ -118,14 +121,20 @@ class RoutingClient internal constructor(
         private const val MIN_INTERVAL_MS = 1_050L
         private val json = Json { ignoreUnknownKeys = true }
 
-        internal fun buildOsrmUrl(baseUrl: String, origin: GeoPoint, destination: GeoPoint): String = String.format(
+        internal fun buildOsrmUrl(
+            baseUrl: String,
+            origin: GeoPoint,
+            destination: GeoPoint,
+            alternatives: Boolean = false,
+        ): String = String.format(
             Locale.ROOT,
-            "%s/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true",
+            "%s/route/v1/driving/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson&steps=true%s",
             baseUrl.trimEnd('/'),
             origin.lon,
             origin.lat,
             destination.lon,
             destination.lat,
+            if (alternatives) "&alternatives=true" else "",
         )
 
         internal fun buildValhallaPayload(origin: GeoPoint, destination: GeoPoint): String = String.format(
@@ -137,60 +146,67 @@ class RoutingClient internal constructor(
             destination.lon,
         )
 
-        internal fun parseOsrmRoute(body: String): Route {
+        internal fun parseOsrmRoute(body: String): Route = parseOsrmRoutes(body).first()
+
+        internal fun parseOsrmRoutes(body: String): List<Route> {
             val root = json.parseToJsonElement(body).jsonObject
             val code = root["code"]?.jsonPrimitive?.contentOrNull
             if (code != null && !code.equals("Ok", ignoreCase = true)) {
                 throw IOException("OSRM error: $code")
             }
-            val routeObj = root["routes"]?.jsonArray?.firstOrNull()?.jsonObject
-                ?: throw IOException("OSRM response contains no routes")
+            val routesArr = root["routes"]?.jsonArray
+            if (routesArr.isNullOrEmpty()) throw IOException("OSRM response contains no routes")
 
-            val distance = routeObj["distance"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-            val duration = routeObj["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-            val geometry = parseOsrmGeometry(routeObj["geometry"])
+            val parsed = routesArr.take(3).mapNotNull { el ->
+                val routeObj = el.jsonObject
+                val distance = routeObj["distance"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                val duration = routeObj["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                val geometry = parseOsrmGeometry(routeObj["geometry"])
+                if (geometry.size < 2) return@mapNotNull null
 
-            val maneuvers = ArrayList<Maneuver>()
-            val legs = routeObj["legs"]?.jsonArray.orEmpty()
-            for (legEl in legs) {
-                val steps = legEl.jsonObject["steps"]?.jsonArray.orEmpty()
-                for (stepEl in steps) {
-                    val step = stepEl.jsonObject
-                    val mObj = step["maneuver"]?.jsonObject ?: continue
-                    val stepDist = step["distance"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-                    val streetName = step["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: step["destinations"]?.jsonPrimitive?.contentOrNull?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }
-                    val mType = mapOsrmManeuver(
-                        type = mObj["type"]?.jsonPrimitive?.contentOrNull,
-                        modifier = mObj["modifier"]?.jsonPrimitive?.contentOrNull,
-                    )
-                    val exitNum = mObj["exit"]?.jsonPrimitive?.intOrNull
-                    val locArr = mObj["location"]?.jsonArray
-                    val loc = if (locArr != null && locArr.size >= 2) {
-                        val lon = locArr[0].jsonPrimitive.doubleOrNull
-                        val lat = locArr[1].jsonPrimitive.doubleOrNull
-                        if (lat != null && lon != null) GeoPoint(lat.coerceIn(-90.0, 90.0), lon.coerceIn(-180.0, 180.0)) else null
-                    } else {
-                        null
+                val maneuvers = ArrayList<Maneuver>()
+                val legs = routeObj["legs"]?.jsonArray.orEmpty()
+                for (legEl in legs) {
+                    val steps = legEl.jsonObject["steps"]?.jsonArray.orEmpty()
+                    for (stepEl in steps) {
+                        val step = stepEl.jsonObject
+                        val mObj = step["maneuver"]?.jsonObject ?: continue
+                        val stepDist = step["distance"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                        val streetName = step["name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: step["destinations"]?.jsonPrimitive?.contentOrNull?.substringBefore(',')?.trim()?.takeIf { it.isNotEmpty() }
+                        val mType = mapOsrmManeuver(
+                            type = mObj["type"]?.jsonPrimitive?.contentOrNull,
+                            modifier = mObj["modifier"]?.jsonPrimitive?.contentOrNull,
+                        )
+                        val exitNum = mObj["exit"]?.jsonPrimitive?.intOrNull
+                        val locArr = mObj["location"]?.jsonArray
+                        val loc = if (locArr != null && locArr.size >= 2) {
+                            val lon = locArr[0].jsonPrimitive.doubleOrNull
+                            val lat = locArr[1].jsonPrimitive.doubleOrNull
+                            if (lat != null && lon != null) GeoPoint(lat.coerceIn(-90.0, 90.0), lon.coerceIn(-180.0, 180.0)) else null
+                        } else {
+                            null
+                        }
+                        maneuvers += Maneuver(
+                            type = mType,
+                            distanceMeters = stepDist,
+                            streetName = streetName,
+                            exitNumber = exitNum,
+                            instruction = null,
+                            location = loc,
+                        )
                     }
-                    maneuvers += Maneuver(
-                        type = mType,
-                        distanceMeters = stepDist,
-                        streetName = streetName,
-                        exitNumber = exitNum,
-                        instruction = null,
-                        location = loc,
-                    )
                 }
+                Route(
+                    geometry = geometry,
+                    distanceMeters = distance,
+                    durationSec = duration,
+                    maneuvers = maneuvers,
+                    attribution = OSRM_ATTRIBUTION,
+                )
             }
-            if (geometry.size < 2) throw IOException("OSRM route geometry is empty")
-            return Route(
-                geometry = geometry,
-                distanceMeters = distance,
-                durationSec = duration,
-                maneuvers = maneuvers,
-                attribution = OSRM_ATTRIBUTION,
-            )
+            if (parsed.isEmpty()) throw IOException("OSRM route geometry is empty")
+            return parsed
         }
 
         private fun parseOsrmGeometry(el: kotlinx.serialization.json.JsonElement?): List<GeoPoint> {

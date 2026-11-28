@@ -33,6 +33,12 @@ interface NavigationRepository {
     /** Computes a route from the current location and starts guidance; also records a RECENT destination. */
     suspend fun startRoute(destination: Destination): Result<Route>
 
+    /** Switches active guidance to one of the alternative routes computed for the current destination. */
+    suspend fun selectAlternativeRoute(index: Int): Boolean = false
+
+    /** Starts an interactive simulated drive along the real computed route (for indoor / demo testing). */
+    suspend fun startSimulatedDrive(destination: Destination): Result<Route> = startRoute(destination)
+
     /** Stops guidance and returns to [NavigationState.Idle]. */
     suspend fun stop()
 }

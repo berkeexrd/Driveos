@@ -128,6 +128,15 @@ sealed interface NavigationState {
         val etaSeconds: Long,
         val arrivalEpochMs: Long,
         val isOffRoute: Boolean = false,
+        val followingManeuver: Maneuver? = null,
+        val distanceToFollowingManeuverMeters: Double? = null,
+        val snappedLocation: GeoPoint? = null,
+        val snappedBearingDeg: Float? = null,
+        val remainingGeometry: List<GeoPoint> = route.geometry,
+        val alternativeRoutes: List<Route> = emptyList(),
+        val nextManeuverIndex: Int = 0,
+        val isSimulated: Boolean = false,
+        val simulatedSpeedKph: Float? = null,
     ) : NavigationState
 
     data class Arrived(val destination: Destination) : NavigationState

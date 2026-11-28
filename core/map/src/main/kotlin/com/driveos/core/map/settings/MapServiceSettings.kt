@@ -30,17 +30,23 @@ enum class MapStylePreset {
     SATELLITE,
 }
 
+/** Turn-by-turn audio guidance mode. */
+enum class VoiceGuidanceMode {
+    /** Studio-mastered Neural AI voice pack (plus optional Cloud AI TTS API when configured). */
+    AI_NEURAL,
+
+    /** Highest-quality on-device Neural TTS announcing full street names. */
+    NATURAL_TTS,
+
+    /** Warm harmonic automotive chimes only (no speech). */
+    CHIMES_ONLY,
+
+    /** Completely silent. */
+    MUTED,
+}
+
 /**
- * Network endpoints used by :core:map. Stored in settings so every public service can be switched **without an
- * app update** (Nominatim usage policy, A-012/A-013).
- *
- * @property tileJsonUrl OpenMapTiles-schema TileJSON (vector tiles for both renderers).
- * @property nominatimUrl base URL; `/search` and `/reverse` are appended.
- * @property osrmUrl base URL including the profile prefix used by the server (FOSSGIS: `.../routed-car`);
- *   `/route/v1/driving/...` is appended.
- * @property valhallaUrl base URL; `/route` is appended.
- * @property userAgent identifying User-Agent sent with every request (stock library UAs are not acceptable).
- * @property mapStyle selected visual style preset for the embedded DriveOS map.
+ * Network endpoints and navigation presentation preferences used by :core:map.
  */
 @Immutable
 data class MapEndpoints(
@@ -51,6 +57,11 @@ data class MapEndpoints(
     val valhallaUrl: String = VALHALLA_FOSSGIS_URL,
     val userAgent: String = userAgentFor("dev"),
     val mapStyle: MapStylePreset = MapStylePreset.AUTO,
+    val voiceMode: VoiceGuidanceMode = VoiceGuidanceMode.AI_NEURAL,
+    val customTtsUrl: String = "",
+    val customTtsApiKey: String = "",
+    val customTtsModel: String = DEFAULT_CUSTOM_TTS_MODEL,
+    val customTtsVoice: String = DEFAULT_CUSTOM_TTS_VOICE,
 ) {
     /** Copy with trailing slashes removed and blank fields replaced by defaults. */
     fun normalized(): MapEndpoints = copy(
@@ -59,6 +70,10 @@ data class MapEndpoints(
         osrmUrl = osrmUrl.cleanUrl(OSRM_FOSSGIS_URL),
         valhallaUrl = valhallaUrl.cleanUrl(VALHALLA_FOSSGIS_URL),
         userAgent = userAgent.ifBlank { userAgentFor("dev") },
+        customTtsUrl = customTtsUrl.trim().trimEnd('/'),
+        customTtsApiKey = customTtsApiKey.trim(),
+        customTtsModel = customTtsModel.trim().ifBlank { DEFAULT_CUSTOM_TTS_MODEL },
+        customTtsVoice = customTtsVoice.trim().ifBlank { DEFAULT_CUSTOM_TTS_VOICE },
     )
 
     companion object {
@@ -72,6 +87,8 @@ data class MapEndpoints(
         const val OSRM_PROJECT_DEMO_URL = "https://router.project-osrm.org"
         const val VALHALLA_FOSSGIS_URL = "https://valhalla1.openstreetmap.de"
         const val CONTACT_URL = "https://github.com/berkeexrd/Driveos"
+        const val DEFAULT_CUSTOM_TTS_MODEL = "gpt-4o-mini-tts"
+        const val DEFAULT_CUSTOM_TTS_VOICE = "nova"
 
         fun userAgentFor(version: String): String = "DriveOS/$version (+$CONTACT_URL)"
 
@@ -82,7 +99,7 @@ data class MapEndpoints(
     }
 }
 
-/** Switchable endpoints for tiles, geocoding and routing. Bind [SharedPrefsMapServiceSettings] in the app. */
+/** Switchable endpoints for tiles, geocoding, routing, map style and AI voice guidance. */
 interface MapServiceSettings {
     val endpoints: StateFlow<MapEndpoints>
 
@@ -125,6 +142,11 @@ class SharedPrefsMapServiceSettings @Inject constructor(
             .putString(KEY_OSRM, e.osrmUrl)
             .putString(KEY_VALHALLA, e.valhallaUrl)
             .putString(KEY_MAP_STYLE, e.mapStyle.name)
+            .putString(KEY_VOICE_MODE, e.voiceMode.name)
+            .putString(KEY_CUSTOM_TTS_URL, e.customTtsUrl)
+            .putString(KEY_CUSTOM_TTS_KEY, e.customTtsApiKey)
+            .putString(KEY_CUSTOM_TTS_MODEL, e.customTtsModel)
+            .putString(KEY_CUSTOM_TTS_VOICE, e.customTtsVoice)
             .apply()
     }
 
@@ -145,6 +167,13 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         mapStyle = prefs.getString(KEY_MAP_STYLE, null)
             ?.let { name -> MapStylePreset.entries.firstOrNull { it.name == name } }
             ?: defaults.mapStyle,
+        voiceMode = prefs.getString(KEY_VOICE_MODE, null)
+            ?.let { name -> VoiceGuidanceMode.entries.firstOrNull { it.name == name } }
+            ?: defaults.voiceMode,
+        customTtsUrl = prefs.getString(KEY_CUSTOM_TTS_URL, null) ?: defaults.customTtsUrl,
+        customTtsApiKey = prefs.getString(KEY_CUSTOM_TTS_KEY, null) ?: defaults.customTtsApiKey,
+        customTtsModel = prefs.getString(KEY_CUSTOM_TTS_MODEL, null) ?: defaults.customTtsModel,
+        customTtsVoice = prefs.getString(KEY_CUSTOM_TTS_VOICE, null) ?: defaults.customTtsVoice,
     ).normalized()
 
     companion object {
@@ -155,6 +184,11 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         private const val KEY_OSRM = "osrm_url"
         private const val KEY_VALHALLA = "valhalla_url"
         private const val KEY_MAP_STYLE = "map_style_preset"
+        private const val KEY_VOICE_MODE = "voice_guidance_mode"
+        private const val KEY_CUSTOM_TTS_URL = "custom_tts_url"
+        private const val KEY_CUSTOM_TTS_KEY = "custom_tts_key"
+        private const val KEY_CUSTOM_TTS_MODEL = "custom_tts_model"
+        private const val KEY_CUSTOM_TTS_VOICE = "custom_tts_voice"
 
         internal fun appVersion(context: Context): String = try {
             val pm = context.packageManager

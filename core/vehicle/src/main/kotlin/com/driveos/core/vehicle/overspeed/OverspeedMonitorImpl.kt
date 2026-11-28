@@ -20,7 +20,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.PI
-import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -108,22 +107,30 @@ class OverspeedChimePlayer @Inject constructor(
         }
     }
 
-    /** 2 × 140 ms tones (880 Hz then 1175 Hz) with 10 ms attack/release envelopes. */
+    /** Warm luxury two-note harmonic automotive alert (F#5 → A#5) with velvet exponential decay. */
     private fun synthesize(): ShortArray {
-        val toneSamples = SAMPLE_RATE * 140 / 1000
-        val gapSamples = SAMPLE_RATE * 60 / 1000
-        val out = ShortArray(toneSamples * 2 + gapSamples)
-        fun tone(offset: Int, freq: Double) {
-            val ramp = SAMPLE_RATE * 10 / 1000
-            for (i in 0 until toneSamples) {
-                val env = min(1.0, min(i, toneSamples - 1 - i).toDouble() / ramp)
-                val v = sin(2 * PI * freq * i / SAMPLE_RATE) * env * 0.55
-                out[offset + i] = (v * Short.MAX_VALUE).toInt().toShort()
+        val totalSamples = SAMPLE_RATE * 460 / 1000
+        val out = DoubleArray(totalSamples)
+        fun addBell(startMs: Int, durMs: Int, freq: Double, amp: Double) {
+            val offset = SAMPLE_RATE * startMs / 1000
+            val count = SAMPLE_RATE * durMs / 1000
+            val attack = (SAMPLE_RATE * 10 / 1000).coerceAtLeast(1)
+            for (i in 0 until count) {
+                val idx = offset + i
+                if (idx >= totalSamples) break
+                val t = i.toDouble() / SAMPLE_RATE
+                val env = if (i < attack) i.toDouble() / attack else kotlin.math.exp(-5.0 * t / (durMs / 1000.0))
+                val tone = sin(2.0 * PI * freq * t) * 0.74 +
+                    sin(2.0 * PI * freq * 2.0 * t) * 0.20 * kotlin.math.exp(-4.0 * t) +
+                    sin(2.0 * PI * freq * 3.0 * t) * 0.06 * kotlin.math.exp(-7.0 * t)
+                out[idx] += tone * env * amp
             }
         }
-        tone(0, 880.0)
-        tone(toneSamples + gapSamples, 1174.66)
-        return out
+        addBell(startMs = 0, durMs = 240, freq = 739.99, amp = 0.44)
+        addBell(startMs = 130, durMs = 300, freq = 932.33, amp = 0.40)
+        return ShortArray(totalSamples) { i ->
+            (out[i].coerceIn(-0.95, 0.95) * Short.MAX_VALUE).toInt().toShort()
+        }
     }
 
     private companion object {

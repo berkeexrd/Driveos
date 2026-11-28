@@ -108,6 +108,13 @@ data class DashboardOverlayState(
     val mapCameraCommand: MapCameraCommand? = null,
     val droppedPin: DroppedPinState? = null,
     val mapStyle: com.driveos.core.map.settings.MapStylePreset = com.driveos.core.map.settings.MapStylePreset.AUTO,
+    val voiceMode: com.driveos.core.map.settings.VoiceGuidanceMode = com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL,
+    val customTtsUrl: String = "",
+    val customTtsApiKey: String = "",
+    val customTtsModel: String = com.driveos.core.map.settings.MapEndpoints.DEFAULT_CUSTOM_TTS_MODEL,
+    val customTtsVoice: String = com.driveos.core.map.settings.MapEndpoints.DEFAULT_CUSTOM_TTS_VOICE,
+    val autoRecenterCountdownSec: Int? = null,
+    val showTurnStepsSheet: Boolean = false,
 )
 
 /**
@@ -199,7 +206,13 @@ data class DashboardUiState(
         DashboardFormatters.formatTemperature(it, units.temperature)
     }
 
-    val speedText: String get() = DashboardFormatters.formatSpeed(vehicle.speedKph, units.speed)
+    val effectiveSpeedKph: Float?
+        get() = (navigation as? NavigationState.Active)
+            ?.takeIf { it.isSimulated }
+            ?.simulatedSpeedKph
+            ?: vehicle.speedKph
+
+    val speedText: String get() = DashboardFormatters.formatSpeed(effectiveSpeedKph, units.speed)
 
     val speedUnitLabel: String get() = if (units.speed == SpeedUnit.MPH) "mph" else "km/h"
 
@@ -231,6 +244,9 @@ sealed interface DashboardEvent {
     data object SubmitSearch : DashboardEvent
     data class SearchCategory(val query: String) : DashboardEvent
     data class NavigateToDestination(val destination: Destination, val appOverride: NavApp? = null) : DashboardEvent
+    data class StartSimulatedDrive(val destination: Destination) : DashboardEvent
+    data class SelectAlternativeRoute(val index: Int) : DashboardEvent
+    data object ToggleTurnSteps : DashboardEvent
     data object StopNavigation : DashboardEvent
     data class SaveDestination(val destination: Destination) : DashboardEvent
     data class RemoveDestination(val destinationId: String) : DashboardEvent
@@ -246,6 +262,15 @@ sealed interface DashboardEvent {
     data object ClearDroppedPin : DashboardEvent
     data object ToggleDayNight : DashboardEvent
     data class SetMapStyle(val style: com.driveos.core.map.settings.MapStylePreset) : DashboardEvent
+    data class SetVoiceMode(val mode: com.driveos.core.map.settings.VoiceGuidanceMode) : DashboardEvent
+    data object CycleVoiceMode : DashboardEvent
+    data object PreviewNavVoice : DashboardEvent
+    data class UpdateCustomTts(
+        val url: String,
+        val apiKey: String,
+        val model: String,
+        val voice: String,
+    ) : DashboardEvent
 
     // Media
     data class SendMediaCommand(val command: MediaCommand) : DashboardEvent

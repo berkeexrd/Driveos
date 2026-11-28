@@ -404,4 +404,40 @@
     <string name="map_style_dark">Dark 3D</string>
     <string name="map_style_satellite">Satellite Hybrid</string>
     <string name="settings_preferred_nav_app_hint">Choose whether starting a route stays inside DriveOS or opens Google Maps, Yandex, or Waze externally.</string>
+
+    <!-- AI Voice Navigation & Live Driving Experience -->
+    <string name="voice_mode_ai_neural">AI Neural (Natural)</string>
+    <string name="voice_mode_natural_tts">Street Names (Neural)</string>
+    <string name="voice_mode_chimes_only">Chimes Only</string>
+    <string name="voice_mode_muted">Muted</string>
+    <string name="map_voice_toggle_desc">Switch navigation voice mode</string>
+    <string name="banner_voice_mode_changed">Navigation voice: %1$s</string>
+    <string name="settings_ai_voice_section">AI Voice Navigation</string>
+    <string name="settings_ai_voice_hint">Uses the studio-mastered built-in neural voice pack (zero robotic speech) or an optional cloud AI voice API.</string>
+    <string name="settings_ai_voice_test">Test Voice</string>
+    <string name="settings_ai_voice_cloud_toggle">Custom Cloud AI Voice API (Optional)</string>
+    <string name="settings_ai_voice_cloud_hint">OpenAI-compatible /v1/audio/speech endpoint. Leave blank to use the built-in offline neural voice pack.</string>
+    <string name="settings_ai_voice_url_placeholder">https://api.openai.com/v1/audio/speech</string>
+    <string name="settings_ai_voice_key_placeholder">API Key (Bearer)</string>
+    <string name="settings_ai_voice_model_placeholder">Model (e.g. tts-1-hd)</string>
+    <string name="settings_ai_voice_voice_placeholder">Voice (e.g. nova, shimmer, alloy)</string>
+    <string name="settings_ai_voice_save">Save Voice API</string>
+    <string name="settings_ai_voice_clear">Use Built-in</string>
+    <string name="banner_ai_voice_saved">AI voice settings saved</string>
+    <string name="nav_then_prefix">Then</string>
+    <string name="nav_roundabout_exit">Exit %1$d</string>
+    <string name="nav_steps_title">Route Steps</string>
+    <string name="nav_steps_count">%1$d steps</string>
+    <string name="nav_steps_tap_hint">Steps</string>
+    <string name="nav_alt_route_delta_faster">%1$d min faster · %2$s %3$s</string>
+    <string name="nav_alt_route_delta_slower">+%1$d min · %2$s %3$s</string>
+    <string name="nav_alt_route_delta_same">Similar · %1$s %2$s</string>
+    <string name="nav_simulate_drive">Simulate</string>
+    <string name="nav_simulate_demo_cta">Start Live Drive Simulation (Demo)</string>
+    <string name="nav_simulation_badge">SIMULATION</string>
+    <string name="nav_recalculating">Recalculating route…</string>
+    <string name="nav_arrived_title">You have arrived</string>
+    <string name="nav_arrived_done">Done</string>
+    <string name="nav_demo_banner_start">Live drive simulation started</string>
+    <string name="nav_alt_switched_banner">Switched to alternative route</string>
 </resources>

@@ -33,7 +33,7 @@ class AndroidTtsSpeaker @Inject constructor(
         runCatching { context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }.getOrNull()
 
     private val audioAttributes: AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
@@ -119,6 +119,8 @@ class AndroidTtsSpeaker @Inject constructor(
 
     private fun configureEngineLocked(engine: TextToSpeech) {
         runCatching { engine.setAudioAttributes(audioAttributes) }
+        runCatching { engine.setSpeechRate(0.98f) }
+        runCatching { engine.setPitch(1.0f) }
         engine.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
@@ -146,9 +148,14 @@ class AndroidTtsSpeaker @Inject constructor(
     private fun speakNowLocked(text: String, languageTag: String) {
         val engine = tts ?: return
         val locale = Locale.forLanguageTag(languageTag)
-        val availability = runCatching { engine.isLanguageAvailable(locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-        if (availability >= TextToSpeech.LANG_AVAILABLE) {
-            runCatching { engine.language = locale }
+        val bestVoice = selectBestNeuralVoice(engine, locale)
+        if (bestVoice != null) {
+            runCatching { engine.voice = bestVoice }
+        } else {
+            val availability = runCatching { engine.isLanguageAvailable(locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+            if (availability >= TextToSpeech.LANG_AVAILABLE) {
+                runCatching { engine.language = locale }
+            }
         }
         requestFocusLocked()
         val id = "driveos-tts-${utteranceCounter.incrementAndGet()}"
@@ -158,6 +165,26 @@ class AndroidTtsSpeaker @Inject constructor(
         if (status != TextToSpeech.SUCCESS) {
             abandonFocusLocked()
         }
+    }
+
+    /** Prefers installed Neural / Very-High-Quality voices over legacy robotic voices. */
+    private fun selectBestNeuralVoice(engine: TextToSpeech, locale: Locale): android.speech.tts.Voice? {
+        val voices = runCatching { engine.voices }.getOrNull().orEmpty()
+        val lang = locale.language.lowercase(Locale.ROOT)
+        return voices
+            .asSequence()
+            .filter { v ->
+                v.locale?.language?.lowercase(Locale.ROOT) == lang &&
+                    !v.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+            }
+            .maxByOrNull { v ->
+                var score = v.quality * 10
+                val n = v.name.lowercase(Locale.ROOT)
+                if ("neural" in n || "wavenet" in n || "network" in n || "-x-" in n) score += 250
+                if (v.locale?.country.equals(locale.country, ignoreCase = true)) score += 60
+                if (!v.isNetworkConnectionRequired) score += 40
+                score
+            }
     }
 
     private fun requestFocusLocked() {

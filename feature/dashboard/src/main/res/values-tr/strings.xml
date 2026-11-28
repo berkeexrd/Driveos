@@ -404,4 +404,40 @@
     <string name="map_style_dark">Koyu 3D</string>
     <string name="map_style_satellite">Uydu Hibrit</string>
     <string name="settings_preferred_nav_app_hint">Yalnızca rota başlattığınızda dahili haritanın mı yoksa Google Haritalar, Yandex veya Waze uygulamasının mı açılacağını belirler.</string>
+
+    <!-- Yapay Zeka Sesli Navigasyon ve Canlı Sürüş Deneyimi -->
+    <string name="voice_mode_ai_neural">Yapay Zeka (Doğal)</string>
+    <string name="voice_mode_natural_tts">Cadde Adlı (Neural)</string>
+    <string name="voice_mode_chimes_only">Sadece Tonlar</string>
+    <string name="voice_mode_muted">Sessiz</string>
+    <string name="map_voice_toggle_desc">Navigasyon ses modunu değiştir</string>
+    <string name="banner_voice_mode_changed">Navigasyon sesi: %1$s</string>
+    <string name="settings_ai_voice_section">Sesli Navigasyon (Yapay Zeka)</string>
+    <string name="settings_ai_voice_hint">Robotik konuşma olmadan stüdyo kalitesinde dahili nöral ses paketi veya isteğe bağlı bulut yapay zeka ses API\'si kullanır.</string>
+    <string name="settings_ai_voice_test">Sesi Test Et</string>
+    <string name="settings_ai_voice_cloud_toggle">Özel Bulut AI Ses API (İsteğe Bağlı)</string>
+    <string name="settings_ai_voice_cloud_hint">OpenAI uyumlu /v1/audio/speech adresi. Boş bırakılırsa dahili çevrimdışı nöral ses paketi kullanılır.</string>
+    <string name="settings_ai_voice_url_placeholder">https://api.openai.com/v1/audio/speech</string>
+    <string name="settings_ai_voice_key_placeholder">API Anahtarı (Bearer)</string>
+    <string name="settings_ai_voice_model_placeholder">Model (örn. tts-1-hd)</string>
+    <string name="settings_ai_voice_voice_placeholder">Ses (örn. nova, shimmer, alloy)</string>
+    <string name="settings_ai_voice_save">Ses API Kaydet</string>
+    <string name="settings_ai_voice_clear">Dahili Sese Dön</string>
+    <string name="banner_ai_voice_saved">Yapay zeka ses ayarları kaydedildi</string>
+    <string name="nav_then_prefix">Ardından</string>
+    <string name="nav_roundabout_exit">%1$d. çıkış</string>
+    <string name="nav_steps_title">Rota Adımları</string>
+    <string name="nav_steps_count">%1$d adım</string>
+    <string name="nav_steps_tap_hint">Adımlar</string>
+    <string name="nav_alt_route_delta_faster">%1$d dk hızlı · %2$s %3$s</string>
+    <string name="nav_alt_route_delta_slower">+%1$d dk · %2$s %3$s</string>
+    <string name="nav_alt_route_delta_same">Benzer · %1$s %2$s</string>
+    <string name="nav_simulate_drive">Simülasyon</string>
+    <string name="nav_simulate_demo_cta">Canlı Sürüş Simülasyonu Başlat (Demo)</string>
+    <string name="nav_simulation_badge">SİMÜLASYON</string>
+    <string name="nav_recalculating">Yeni rota hesaplanıyor…</string>
+    <string name="nav_arrived_title">Hedefinize ulaştınız</string>
+    <string name="nav_arrived_done">Tamam</string>
+    <string name="nav_demo_banner_start">Canlı sürüş simülasyonu başlatıldı</string>
+    <string name="nav_alt_switched_banner">Alternatif rotaya geçildi</string>
 </resources>

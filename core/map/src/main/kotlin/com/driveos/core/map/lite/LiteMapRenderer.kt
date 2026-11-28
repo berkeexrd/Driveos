@@ -104,8 +104,8 @@ internal fun LiteMapRenderer(
     var zoomOffset by remember { mutableDoubleStateOf(0.0) }
     var lastHandledCommandId by remember { mutableLongStateOf(-1L) }
 
-    val headingAnim = remember { Animatable(state.vehicle?.headingDeg ?: 0f) }
-    val targetHeading = state.vehicle?.headingDeg
+    val targetHeading = state.snappedBearingDeg ?: state.vehicle?.headingDeg
+    val headingAnim = remember { Animatable(targetHeading ?: 0f) }
     LaunchedEffect(targetHeading) {
         if (targetHeading != null) {
             val unwrapped = AngleMath.unwrappedTarget(headingAnim.value, targetHeading)
@@ -117,7 +117,8 @@ internal fun LiteMapRenderer(
     }
 
     val smoothHeading = AngleMath.normalize(headingAnim.value)
-    val effectiveLocation = state.vehicle?.location
+    val activeVehicleLoc = state.snappedLocation ?: state.vehicle?.location
+    val effectiveLocation = activeVehicleLoc
         ?: if (state.route == null) GeoPoint(41.0151, 28.9795) else null
 
     // Handle one-shot zoom/recenter/focus commands.
@@ -163,7 +164,7 @@ internal fun LiteMapRenderer(
     }
 
     val followActive = (state.cameraMode == MapCameraMode.FOLLOW_3D || state.cameraMode == MapCameraMode.FOLLOW_2D) &&
-        state.vehicle?.location != null
+        activeVehicleLoc != null
     val effectiveBearing = if (state.cameraMode == MapCameraMode.FOLLOW_3D) smoothHeading else 0f
 
     val camera = remember(
@@ -306,15 +307,30 @@ internal fun LiteMapRenderer(
                 density = density,
             )
 
-            state.route?.geometry?.takeIf { it.size >= 2 }?.let { routePoints ->
+            // Alternative routes underneath primary route
+            state.alternativeRoutes.forEach { alt ->
+                if (alt.geometry.size >= 2) {
+                    drawAlternativeRoute(camera = cam, points = alt.geometry, density = density)
+                }
+            }
+
+            state.route?.geometry?.takeIf { it.size >= 2 }?.let { fullPoints ->
+                val remainingPts = state.remainingRouteGeometry?.takeIf { it.size >= 2 }
+                if (remainingPts != null) {
+                    drawTraveledRoute(camera = cam, points = fullPoints, accentColor = accentColor, density = density)
+                }
                 drawRoute(
                     camera = cam,
-                    points = routePoints,
+                    points = remainingPts ?: fullPoints,
                     casingColor = palette.routeCasing,
                     accentColor = accentColor,
                     density = density,
                 )
-                val dest = routePoints.last()
+                state.nextManeuverLocation?.let { turnLoc ->
+                    val (tx, ty) = cam.project(turnLoc.lat, turnLoc.lon)
+                    drawTurnNode(Offset(tx, ty), palette.routeCasing, accentColor, density)
+                }
+                val dest = fullPoints.last()
                 val (dx, dy) = cam.project(dest.lat, dest.lon)
                 drawMapPin(Offset(dx, dy), accentColor, density)
             }
@@ -324,7 +340,7 @@ internal fun LiteMapRenderer(
                 drawMapPin(Offset(px, py), Color(0xFFFF6B4A), density)
             }
 
-            state.vehicle?.location?.let { loc ->
+            activeVehicleLoc?.let { loc ->
                 val (vx, vy) = cam.project(loc.lat, loc.lon)
                 val chevronAngle = if (state.cameraMode == MapCameraMode.FOLLOW_3D) 0f else smoothHeading
                 drawVehicleChevron(
@@ -568,6 +584,70 @@ private fun DrawScope.drawTileLabels(
         canvas.drawText(text, item.sx, textY, haloPaint)
         canvas.drawText(text, item.sx, textY, fillPaint)
     }
+}
+
+private fun DrawScope.drawAlternativeRoute(
+    camera: LiteCamera,
+    points: List<GeoPoint>,
+    density: Float,
+) {
+    val path = Path()
+    points.forEachIndexed { idx, p ->
+        val (sx, sy) = camera.project(p.lat, p.lon)
+        if (idx == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
+    }
+    drawPath(
+        path = path,
+        color = Color(0xAA33445E),
+        style = Stroke(
+            width = (MapDimens.ROUTE_CASING_DP - 1.5f) * density,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
+    )
+    drawPath(
+        path = path,
+        color = Color(0xBF7B95B8),
+        style = Stroke(
+            width = (MapDimens.ROUTE_LINE_DP - 1.5f) * density,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
+    )
+}
+
+private fun DrawScope.drawTraveledRoute(
+    camera: LiteCamera,
+    points: List<GeoPoint>,
+    accentColor: Color,
+    density: Float,
+) {
+    val path = Path()
+    points.forEachIndexed { idx, p ->
+        val (sx, sy) = camera.project(p.lat, p.lon)
+        if (idx == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
+    }
+    drawPath(
+        path = path,
+        color = accentColor.copy(alpha = 0.24f),
+        style = Stroke(
+            width = MapDimens.ROUTE_LINE_DP * density,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
+    )
+}
+
+private fun DrawScope.drawTurnNode(
+    center: Offset,
+    casingColor: Color,
+    accentColor: Color,
+    density: Float,
+) {
+    drawCircle(color = accentColor.copy(alpha = 0.30f), radius = 14f * density, center = center)
+    drawCircle(color = casingColor, radius = 8.5f * density, center = center)
+    drawCircle(color = Color.White, radius = 6.2f * density, center = center)
+    drawCircle(color = accentColor, radius = 3.2f * density, center = center)
 }
 
 private fun DrawScope.drawRoute(

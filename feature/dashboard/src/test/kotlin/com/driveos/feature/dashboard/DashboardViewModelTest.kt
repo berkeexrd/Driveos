@@ -68,6 +68,7 @@ class DashboardViewModelTest {
     private lateinit var drivingStateRepo: FakeDrivingStateRepository
     private lateinit var voiceAssistant: FakeVoiceAssistant
     private lateinit var inputDispatcher: FakeVehicleInputDispatcher
+    private lateinit var navVoiceController: FakeNavVoiceController
     private lateinit var clock: FakeDriveClock
     private lateinit var vm: DashboardViewModel
 
@@ -92,6 +93,7 @@ class DashboardViewModelTest {
         drivingStateRepo = FakeDrivingStateRepository()
         voiceAssistant = FakeVoiceAssistant()
         inputDispatcher = FakeVehicleInputDispatcher()
+        navVoiceController = FakeNavVoiceController()
         clock = FakeDriveClock()
         vm = DashboardViewModel(
             vehicleRepository = vehicleRepo,
@@ -115,6 +117,7 @@ class DashboardViewModelTest {
             voiceAssistant = voiceAssistant,
             vehicleInputDispatcher = inputDispatcher,
             mapServiceSettings = com.driveos.core.map.settings.InMemoryMapServiceSettings(),
+            navVoiceController = navVoiceController,
             clock = clock,
         )
     }
@@ -489,6 +492,74 @@ class DashboardViewModelTest {
         vm.onEvent(DashboardEvent.ToggleDayNight)
         runCurrent()
         assertThat(vm.uiState.value.overlay.mapStyle).isEqualTo(com.driveos.core.map.settings.MapStylePreset.AUTO)
+
+        collector.cancel()
+    }
+
+    @Test
+    fun aiVoiceAndLiveNavigation_controlsWorkEndToEnd() = runTest(testDispatcher) {
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+        runCurrent()
+
+        // Default AI_NEURAL mode -> CycleVoiceMode cycles cleanly & mutes playback
+        assertThat(vm.uiState.value.overlay.voiceMode).isEqualTo(com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL)
+        vm.onEvent(DashboardEvent.PreviewNavVoice)
+        runCurrent()
+        assertThat(navVoiceController.previewCount).isEqualTo(1)
+
+        vm.onEvent(DashboardEvent.CycleVoiceMode)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.voiceMode).isEqualTo(com.driveos.core.map.settings.VoiceGuidanceMode.CHIMES_ONLY)
+
+        vm.onEvent(DashboardEvent.CycleVoiceMode)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.voiceMode).isEqualTo(com.driveos.core.map.settings.VoiceGuidanceMode.MUTED)
+        assertThat(navVoiceController.stopCount).isAtLeast(1)
+
+        vm.onEvent(DashboardEvent.CycleVoiceMode)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.voiceMode).isEqualTo(com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL)
+
+        // Custom Cloud AI TTS API persistence
+        vm.onEvent(
+            DashboardEvent.UpdateCustomTts(
+                url = "https://api.example.com/v1/audio/speech",
+                apiKey = "sk-test",
+                model = "tts-1-hd",
+                voice = "nova",
+            ),
+        )
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.customTtsUrl).isEqualTo("https://api.example.com/v1/audio/speech")
+        assertThat(vm.uiState.value.overlay.customTtsVoice).isEqualTo("nova")
+
+        // Start Simulated Drive -> surfaces simulated speed & alternative route & turn steps toggle
+        val dest = Destination("d1", "Taksim", GeoPoint(41.037, 28.985), DestinationKind.SEARCH)
+        vm.onEvent(DashboardEvent.StartSimulatedDrive(dest))
+        runCurrent()
+        assertThat(navRepo.simulatedStartCount).isEqualTo(1)
+        assertThat(vm.uiState.value.speedText).isEqualTo("58")
+
+        vm.onEvent(DashboardEvent.ToggleTurnSteps)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.showTurnStepsSheet).isTrue()
+
+        vm.onEvent(DashboardEvent.SelectAlternativeRoute(0))
+        runCurrent()
+        assertThat(navRepo.lastSelectedAltIndex).isEqualTo(0)
+
+        // Pan while actively navigating -> starts 8s auto-recenter countdown -> auto-recenters back to FOLLOW_3D!
+        vm.onEvent(DashboardEvent.MapUserGesture)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapCameraMode).isEqualTo(com.driveos.core.map.MapCameraMode.FREE)
+        assertThat(vm.uiState.value.overlay.autoRecenterCountdownSec).isEqualTo(8)
+
+        testScheduler.advanceTimeBy(8_500L)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapCameraMode).isEqualTo(com.driveos.core.map.MapCameraMode.FOLLOW_3D)
+        assertThat(vm.uiState.value.overlay.autoRecenterCountdownSec).isNull()
 
         collector.cancel()
     }

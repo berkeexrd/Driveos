@@ -316,12 +316,20 @@ private fun NavigationOverlayContent(
                         color = c.textSecondary,
                     )
                 }
-                DriveButton(
-                    text = stringResource(R.string.nav_stop),
-                    glyph = DriveGlyph.CLOSE,
-                    style = DriveButtonStyle.DANGER,
-                    onClick = { onEvent(DashboardEvent.StopNavigation) },
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DriveButton(
+                        text = stringResource(R.string.nav_steps_tap_hint),
+                        glyph = DriveGlyph.ROUTE_OVERVIEW,
+                        style = DriveButtonStyle.SECONDARY,
+                        onClick = { onEvent(DashboardEvent.ToggleTurnSteps) },
+                    )
+                    DriveButton(
+                        text = stringResource(R.string.nav_stop),
+                        glyph = DriveGlyph.CLOSE,
+                        style = DriveButtonStyle.DANGER,
+                        onClick = { onEvent(DashboardEvent.StopNavigation) },
+                    )
+                }
             }
         }
 
@@ -392,6 +400,25 @@ private fun NavigationOverlayContent(
             }
         }
 
+        // 1-Tap Live 3D Drive Simulation Demo (tests real OSRM routing + Neural AI voice indoors without GPS)
+        if (activeNav == null) {
+            val demoDest = uiState.workDestination
+                ?: uiState.homeDestination
+                ?: Destination(
+                    id = "demo-taksim",
+                    label = "Taksim Meydanı",
+                    point = com.driveos.core.model.GeoPoint(41.0370, 28.9850),
+                    kind = DestinationKind.SEARCH,
+                )
+            DriveButton(
+                text = stringResource(R.string.nav_simulate_demo_cta),
+                glyph = DriveGlyph.PLAY,
+                style = DriveButtonStyle.SECONDARY,
+                onClick = { onEvent(DashboardEvent.StartSimulatedDrive(demoDest)) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -426,6 +453,7 @@ private fun NavigationOverlayContent(
                     destination = dest,
                     installedApps = uiState.overlay.installedNavApps,
                     onNavigate = { app -> onEvent(DashboardEvent.NavigateToDestination(dest, app)) },
+                    onSimulate = { onEvent(DashboardEvent.StartSimulatedDrive(dest)) },
                     onSaveAs = if (keyboardAllowed) {
                         { kind -> onEvent(DashboardEvent.SaveDestination(dest.copy(kind = kind))) }
                     } else {
@@ -473,6 +501,7 @@ private fun NavigationOverlayContent(
                     destination = fav,
                     installedApps = uiState.overlay.installedNavApps,
                     onNavigate = { app -> onEvent(DashboardEvent.NavigateToDestination(fav, app)) },
+                    onSimulate = { onEvent(DashboardEvent.StartSimulatedDrive(fav)) },
                 )
             }
         }
@@ -485,6 +514,7 @@ private fun NavigationOverlayContent(
                     destination = rec,
                     installedApps = uiState.overlay.installedNavApps,
                     onNavigate = { app -> onEvent(DashboardEvent.NavigateToDestination(rec, app)) },
+                    onSimulate = { onEvent(DashboardEvent.StartSimulatedDrive(rec)) },
                 )
             }
         }
@@ -497,6 +527,7 @@ private fun DestinationActionRow(
     destination: Destination,
     installedApps: List<NavApp>,
     onNavigate: (NavApp?) -> Unit,
+    onSimulate: (() -> Unit)? = null,
     onSaveAs: ((DestinationKind) -> Unit)? = null,
 ) {
     val c = DriveTheme.colors
@@ -530,6 +561,14 @@ private fun DestinationActionRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (onSimulate != null) {
+                DriveButton(
+                    text = stringResource(R.string.nav_simulate_drive),
+                    glyph = DriveGlyph.PLAY,
+                    style = DriveButtonStyle.SECONDARY,
+                    onClick = onSimulate,
+                )
+            }
             installedApps.forEach { app ->
                 DriveButton(
                     text = app.localizedLabel(),
@@ -1745,6 +1784,152 @@ private fun SettingsOverlayContent(
                     style = if (uiState.overlay.mapStyle == preset) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
                     onClick = { onEvent(DashboardEvent.SetMapStyle(preset)) },
                 )
+            }
+        }
+
+        HairlineDivider()
+
+        // AI Voice Navigation Studio (Built-in CC0 Neural Voice Pack, Neural Street-Name TTS, Luxury Chimes, or Optional Cloud AI API)
+        var showCloudTtsForm by remember { mutableStateOf(uiState.overlay.customTtsUrl.isNotBlank()) }
+        var ttsUrlDraft by remember(uiState.overlay.customTtsUrl) { mutableStateOf(uiState.overlay.customTtsUrl) }
+        var ttsKeyDraft by remember(uiState.overlay.customTtsApiKey) { mutableStateOf(uiState.overlay.customTtsApiKey) }
+        var ttsModelDraft by remember(uiState.overlay.customTtsModel) { mutableStateOf(uiState.overlay.customTtsModel) }
+        var ttsVoiceDraft by remember(uiState.overlay.customTtsVoice) { mutableStateOf(uiState.overlay.customTtsVoice) }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.settings_ai_voice_section),
+                    style = DriveTheme.typography.labelLarge,
+                    color = c.textPrimary,
+                )
+                Text(
+                    stringResource(R.string.settings_ai_voice_hint),
+                    style = DriveTheme.typography.labelSmall,
+                    color = c.textMuted,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            DriveButton(
+                text = stringResource(R.string.settings_ai_voice_test),
+                glyph = DriveGlyph.SPEAKER,
+                style = DriveButtonStyle.PRIMARY,
+                enabled = uiState.overlay.voiceMode != com.driveos.core.map.settings.VoiceGuidanceMode.MUTED,
+                onClick = { onEvent(DashboardEvent.PreviewNavVoice) },
+            )
+        }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            com.driveos.core.map.settings.VoiceGuidanceMode.entries.forEach { mode ->
+                val isSelected = uiState.overlay.voiceMode == mode
+                DriveButton(
+                    text = mode.localizedLabel(),
+                    glyph = if (mode == com.driveos.core.map.settings.VoiceGuidanceMode.MUTED) DriveGlyph.SPEAKER_OFF else DriveGlyph.SPEAKER,
+                    style = if (isSelected) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
+                    onClick = { onEvent(DashboardEvent.SetVoiceMode(mode)) },
+                )
+            }
+        }
+        if (editable && uiState.overlay.voiceMode == com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL) {
+            DriveButton(
+                text = stringResource(R.string.settings_ai_voice_cloud_toggle),
+                glyph = if (showCloudTtsForm) DriveGlyph.CHEVRON_UP else DriveGlyph.CHEVRON_DOWN,
+                style = DriveButtonStyle.GHOST,
+                onClick = { showCloudTtsForm = !showCloudTtsForm },
+            )
+            if (showCloudTtsForm) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(DriveTheme.dimens.buttonShape)
+                        .background(c.activePill)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.settings_ai_voice_cloud_hint),
+                        style = DriveTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                    )
+                    OutlinedTextField(
+                        value = ttsUrlDraft,
+                        onValueChange = { ttsUrlDraft = it },
+                        placeholder = { Text(stringResource(R.string.settings_ai_voice_url_placeholder), color = c.textMuted) },
+                        singleLine = true,
+                        colors = driveTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = ttsKeyDraft,
+                        onValueChange = { ttsKeyDraft = it },
+                        placeholder = { Text(stringResource(R.string.settings_ai_voice_key_placeholder), color = c.textMuted) },
+                        singleLine = true,
+                        colors = driveTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = ttsModelDraft,
+                            onValueChange = { ttsModelDraft = it },
+                            placeholder = { Text(stringResource(R.string.settings_ai_voice_model_placeholder), color = c.textMuted) },
+                            singleLine = true,
+                            colors = driveTextFieldColors(),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = ttsVoiceDraft,
+                            onValueChange = { ttsVoiceDraft = it },
+                            placeholder = { Text(stringResource(R.string.settings_ai_voice_voice_placeholder), color = c.textMuted) },
+                            singleLine = true,
+                            colors = driveTextFieldColors(),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DriveButton(
+                            text = stringResource(R.string.settings_ai_voice_save),
+                            glyph = DriveGlyph.CHECK,
+                            style = DriveButtonStyle.PRIMARY,
+                            onClick = {
+                                onEvent(
+                                    DashboardEvent.UpdateCustomTts(
+                                        url = ttsUrlDraft,
+                                        apiKey = ttsKeyDraft,
+                                        model = ttsModelDraft,
+                                        voice = ttsVoiceDraft,
+                                    ),
+                                )
+                            },
+                        )
+                        DriveButton(
+                            text = stringResource(R.string.settings_ai_voice_clear),
+                            style = DriveButtonStyle.GHOST,
+                            onClick = {
+                                ttsUrlDraft = ""
+                                ttsKeyDraft = ""
+                                ttsModelDraft = com.driveos.core.map.settings.MapEndpoints.DEFAULT_CUSTOM_TTS_MODEL
+                                ttsVoiceDraft = com.driveos.core.map.settings.MapEndpoints.DEFAULT_CUSTOM_TTS_VOICE
+                                onEvent(
+                                    DashboardEvent.UpdateCustomTts(
+                                        url = "",
+                                        apiKey = "",
+                                        model = ttsModelDraft,
+                                        voice = ttsVoiceDraft,
+                                    ),
+                                )
+                            },
+                        )
+                    }
+                }
             }
         }
 

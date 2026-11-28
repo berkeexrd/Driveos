@@ -87,6 +87,13 @@ data class DriveMapState(
     val droppedPin: GeoPoint? = null,
     val safeMargins: MapSafeMargins = MapSafeMargins(),
     val mapStyle: MapStylePreset = MapStylePreset.AUTO,
+    val remainingRouteGeometry: List<GeoPoint>? = null,
+    val alternativeRoutes: List<Route> = emptyList(),
+    val nextManeuverLocation: GeoPoint? = null,
+    val distanceToNextManeuverMeters: Double? = null,
+    val snappedLocation: GeoPoint? = null,
+    val snappedBearingDeg: Float? = null,
+    val drivingSpeedKph: Float? = null,
 )
 
 /** Map background token `#0C0F13` (PRODUCT_SPEC map bg). */
@@ -94,7 +101,7 @@ internal val MapBackground = Color(0xFF0C0F13)
 
 /**
  * Full-bleed interactive map canvas supporting both:
- * 1. MapLibre GL native 3D renderer (`style_dark.json` / `style_day.json` on OpenFreeMap vector tiles).
+ * 1. MapLibre GL native 3D renderer (`style_dark.json` / `style_day.json` / `style_satellite.json` on OpenFreeMap vector tiles).
  * 2. Lite Canvas MVT renderer (used when `state.useLiteRenderer` is true, when an offline [LocalMapTileSource]
  *    is injected for tests/screenshots, or automatically when GLES 3.0 / MapLibre native init is unavailable).
  */
@@ -106,6 +113,7 @@ fun DriveMap(
     composeCanvasModifier: Modifier = Modifier,
     onUserGesture: () -> Unit = {},
     onMapLongClick: (GeoPoint) -> Unit = {},
+    onSelectAlternativeRoute: (Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     val customTileSource = LocalMapTileSource.current
@@ -132,6 +140,7 @@ fun DriveMap(
             onFallbackToLite = { glFailed = true },
             onUserGesture = onUserGesture,
             onMapLongClick = onMapLongClick,
+            onSelectAlternativeRoute = onSelectAlternativeRoute,
         )
     }
 }

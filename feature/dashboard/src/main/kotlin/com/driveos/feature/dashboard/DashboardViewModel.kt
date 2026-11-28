@@ -8,6 +8,10 @@ import androidx.lifecycle.viewModelScope
 import com.driveos.core.map.MapCameraAction
 import com.driveos.core.map.MapCameraCommand
 import com.driveos.core.map.MapCameraMode
+import com.driveos.core.map.settings.MapEndpoints
+import com.driveos.core.map.settings.MapServiceSettings
+import com.driveos.core.map.settings.VoiceGuidanceMode
+import com.driveos.core.map.voice.NavVoiceController
 import com.driveos.core.model.AmbientRepository
 import com.driveos.core.model.CameraFeedConfig
 import com.driveos.core.model.CameraFeedState
@@ -32,6 +36,7 @@ import com.driveos.core.model.MediaRepository
 import com.driveos.core.model.NavApp
 import com.driveos.core.model.NavigationHandoff
 import com.driveos.core.model.NavigationRepository
+import com.driveos.core.model.NavigationState
 import com.driveos.core.model.NotificationFilterPolicy
 import com.driveos.core.model.NotificationPriorityFilter
 import com.driveos.core.model.ObdReading
@@ -46,9 +51,11 @@ import com.driveos.core.model.VehicleInputDispatcher
 import com.driveos.core.model.VehicleRepository
 import com.driveos.core.model.VoiceAssistant
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,18 +93,29 @@ class DashboardViewModel @Inject constructor(
     private val drivingStateRepository: DrivingStateRepository,
     private val voiceAssistant: VoiceAssistant,
     private val vehicleInputDispatcher: VehicleInputDispatcher,
-    private val mapServiceSettings: com.driveos.core.map.settings.MapServiceSettings,
+    private val mapServiceSettings: MapServiceSettings,
+    private val navVoiceController: NavVoiceController,
     private val clock: DriveClock,
 ) : ViewModel() {
 
     private val overlayState = MutableStateFlow(
-        DashboardOverlayState(mapStyle = mapServiceSettings.endpoints.value.mapStyle),
+        mapServiceSettings.endpoints.value.let { ep ->
+            DashboardOverlayState(
+                mapStyle = ep.mapStyle,
+                voiceMode = ep.voiceMode,
+                customTtsUrl = ep.customTtsUrl,
+                customTtsApiKey = ep.customTtsApiKey,
+                customTtsModel = ep.customTtsModel,
+                customTtsVoice = ep.customTtsVoice,
+            )
+        },
     )
     private val artworkFlow = MutableStateFlow<ImageBitmap?>(null)
     private var previousOverlayBeforeReverse: DockDestination? = null
     private var reverseOverlayActive: Boolean = false
     private val cameraCommandSeq = AtomicLong(0L)
     private var preferredFollowMode: MapCameraMode = MapCameraMode.FOLLOW_3D
+    private var autoRecenterJob: Job? = null
 
     private val clockTicks: Flow<Pair<Long, Long>> = flow {
         while (true) {
@@ -262,16 +280,37 @@ class DashboardViewModel @Inject constructor(
         observeMediaArtwork()
         observeVehicleInputActions()
         observeReverseCameraTrigger()
-        observeMapStyle()
+        observeMapSettings()
+        observeNavigationLifecycle()
     }
 
-    private fun observeMapStyle() {
+    private fun observeMapSettings() {
         viewModelScope.launch {
-            mapServiceSettings.endpoints
-                .map { it.mapStyle }
+            mapServiceSettings.endpoints.collect { ep ->
+                    overlayState.update {
+                        it.copy(
+                            mapStyle = ep.mapStyle,
+                            voiceMode = ep.voiceMode,
+                            customTtsUrl = ep.customTtsUrl,
+                            customTtsApiKey = ep.customTtsApiKey,
+                            customTtsModel = ep.customTtsModel,
+                            customTtsVoice = ep.customTtsVoice,
+                        )
+                    }
+                }
+        }
+    }
+
+    private fun observeNavigationLifecycle() {
+        viewModelScope.launch {
+            navigationRepository.state
+                .map { it is NavigationState.Active }
                 .distinctUntilChanged()
-                .collect { style ->
-                    overlayState.update { it.copy(mapStyle = style) }
+                .collect { isActive ->
+                    if (!isActive) {
+                        cancelAutoRecenter()
+                        overlayState.update { it.copy(showTurnStepsSheet = false) }
+                    }
                 }
         }
     }
@@ -433,9 +472,46 @@ class DashboardViewModel @Inject constructor(
             is DashboardEvent.NavigateToDestination -> viewModelScope.launch {
                 launchNavigation(event.destination, event.appOverride)
             }
+            is DashboardEvent.StartSimulatedDrive -> viewModelScope.launch {
+                cancelAutoRecenter()
+                val result = navigationRepository.startSimulatedDrive(event.destination)
+                result.onSuccess {
+                    overlayState.update {
+                        it.copy(
+                            activeDockOverlay = null,
+                            droppedPin = null,
+                            showTurnStepsSheet = false,
+                            mapCameraMode = preferredFollowMode,
+                        )
+                    }
+                    showBanner(R.string.nav_demo_banner_start)
+                }.onFailure { err ->
+                    val msg = err.message
+                    if (msg.isNullOrBlank()) showBanner(R.string.banner_route_failed) else showBanner(msg)
+                }
+            }
+            is DashboardEvent.SelectAlternativeRoute -> viewModelScope.launch {
+                val switched = navigationRepository.selectAlternativeRoute(event.index)
+                if (switched) {
+                    showBanner(R.string.nav_alt_switched_banner)
+                }
+            }
+            DashboardEvent.ToggleTurnSteps -> overlayState.update {
+                if (navigationRepository.state.value is NavigationState.Active) {
+                    it.copy(showTurnStepsSheet = !it.showTurnStepsSheet, activeDockOverlay = null)
+                } else {
+                    it.copy(showTurnStepsSheet = false)
+                }
+            }
             DashboardEvent.StopNavigation -> viewModelScope.launch {
+                cancelAutoRecenter()
                 navigationRepository.stop()
-                overlayState.update { it.copy(mapCameraMode = preferredFollowMode) }
+                overlayState.update {
+                    it.copy(
+                        mapCameraMode = preferredFollowMode,
+                        showTurnStepsSheet = false,
+                    )
+                }
             }
             is DashboardEvent.SaveDestination -> viewModelScope.launch {
                 destinationRepository.save(event.destination)
@@ -445,18 +521,15 @@ class DashboardViewModel @Inject constructor(
                 destinationRepository.remove(event.destinationId)
             }
 
-            DashboardEvent.MapUserGesture -> overlayState.update {
-                if (it.mapCameraMode == MapCameraMode.FREE) it else it.copy(mapCameraMode = MapCameraMode.FREE)
-            }
-            DashboardEvent.MapRecenter -> {
-                val cmd = MapCameraCommand(cameraCommandSeq.incrementAndGet(), MapCameraAction.Recenter)
+            DashboardEvent.MapUserGesture -> {
                 overlayState.update {
-                    it.copy(
-                        mapCameraMode = preferredFollowMode,
-                        mapCameraCommand = cmd,
-                    )
+                    if (it.mapCameraMode == MapCameraMode.FREE) it else it.copy(mapCameraMode = MapCameraMode.FREE)
+                }
+                if (navigationRepository.state.value is NavigationState.Active) {
+                    scheduleAutoRecenter()
                 }
             }
+            DashboardEvent.MapRecenter -> recenterMap()
             DashboardEvent.MapZoomIn -> {
                 val cmd = MapCameraCommand(cameraCommandSeq.incrementAndGet(), MapCameraAction.ZoomIn)
                 overlayState.update { it.copy(mapCameraCommand = cmd) }
@@ -465,11 +538,15 @@ class DashboardViewModel @Inject constructor(
                 val cmd = MapCameraCommand(cameraCommandSeq.incrementAndGet(), MapCameraAction.ZoomOut)
                 overlayState.update { it.copy(mapCameraCommand = cmd) }
             }
-            DashboardEvent.MapToggleOverview -> overlayState.update { cur ->
-                val next = if (cur.mapCameraMode == MapCameraMode.OVERVIEW) preferredFollowMode else MapCameraMode.OVERVIEW
-                cur.copy(mapCameraMode = next)
+            DashboardEvent.MapToggleOverview -> {
+                cancelAutoRecenter()
+                overlayState.update { cur ->
+                    val next = if (cur.mapCameraMode == MapCameraMode.OVERVIEW) preferredFollowMode else MapCameraMode.OVERVIEW
+                    cur.copy(mapCameraMode = next)
+                }
             }
             DashboardEvent.MapToggle3D -> {
+                cancelAutoRecenter()
                 preferredFollowMode = if (preferredFollowMode == MapCameraMode.FOLLOW_3D) {
                     MapCameraMode.FOLLOW_2D
                 } else {
@@ -493,6 +570,54 @@ class DashboardViewModel @Inject constructor(
             is DashboardEvent.SetMapStyle -> {
                 mapServiceSettings.update { it.copy(mapStyle = event.style) }
                 overlayState.update { it.copy(mapStyle = event.style) }
+            }
+            is DashboardEvent.SetVoiceMode -> {
+                mapServiceSettings.update { it.copy(voiceMode = event.mode) }
+                overlayState.update { it.copy(voiceMode = event.mode) }
+                if (event.mode == VoiceGuidanceMode.MUTED) {
+                    navVoiceController.stop()
+                }
+            }
+            DashboardEvent.CycleVoiceMode -> {
+                val next = when (overlayState.value.voiceMode) {
+                    VoiceGuidanceMode.AI_NEURAL -> VoiceGuidanceMode.CHIMES_ONLY
+                    VoiceGuidanceMode.NATURAL_TTS -> VoiceGuidanceMode.CHIMES_ONLY
+                    VoiceGuidanceMode.CHIMES_ONLY -> VoiceGuidanceMode.MUTED
+                    VoiceGuidanceMode.MUTED -> VoiceGuidanceMode.AI_NEURAL
+                }
+                mapServiceSettings.update { it.copy(voiceMode = next) }
+                overlayState.update { it.copy(voiceMode = next) }
+                if (next == VoiceGuidanceMode.MUTED) {
+                    navVoiceController.stop()
+                }
+                showBanner(R.string.banner_voice_mode_changed, next)
+            }
+            DashboardEvent.PreviewNavVoice -> viewModelScope.launch {
+                val isTr = Locale.getDefault().language.equals("tr", ignoreCase = true)
+                navVoiceController.previewSample(isTr)
+            }
+            is DashboardEvent.UpdateCustomTts -> {
+                val cleanUrl = event.url.trim()
+                val cleanKey = event.apiKey.trim()
+                val cleanModel = event.model.trim().ifBlank { MapEndpoints.DEFAULT_CUSTOM_TTS_MODEL }
+                val cleanVoice = event.voice.trim().ifBlank { MapEndpoints.DEFAULT_CUSTOM_TTS_VOICE }
+                mapServiceSettings.update {
+                    it.copy(
+                        customTtsUrl = cleanUrl,
+                        customTtsApiKey = cleanKey,
+                        customTtsModel = cleanModel,
+                        customTtsVoice = cleanVoice,
+                    )
+                }
+                overlayState.update {
+                    it.copy(
+                        customTtsUrl = cleanUrl,
+                        customTtsApiKey = cleanKey,
+                        customTtsModel = cleanModel,
+                        customTtsVoice = cleanVoice,
+                    )
+                }
+                showBanner(R.string.banner_ai_voice_saved)
             }
 
             is DashboardEvent.SendMediaCommand -> viewModelScope.launch {
@@ -789,15 +914,54 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    private fun recenterMap() {
+        cancelAutoRecenter()
+        val cmd = MapCameraCommand(cameraCommandSeq.incrementAndGet(), MapCameraAction.Recenter)
+        overlayState.update {
+            it.copy(
+                mapCameraMode = preferredFollowMode,
+                mapCameraCommand = cmd,
+                autoRecenterCountdownSec = null,
+            )
+        }
+    }
+
+    private fun scheduleAutoRecenter() {
+        autoRecenterJob?.cancel()
+        autoRecenterJob = viewModelScope.launch {
+            for (sec in AUTO_RECENTER_SECONDS downTo 1) {
+                overlayState.update { it.copy(autoRecenterCountdownSec = sec) }
+                delay(1_000L)
+            }
+            if (overlayState.value.mapCameraMode == MapCameraMode.FREE &&
+                navigationRepository.state.value is NavigationState.Active
+            ) {
+                recenterMap()
+            } else {
+                overlayState.update { it.copy(autoRecenterCountdownSec = null) }
+            }
+        }
+    }
+
+    private fun cancelAutoRecenter() {
+        autoRecenterJob?.cancel()
+        autoRecenterJob = null
+        if (overlayState.value.autoRecenterCountdownSec != null) {
+            overlayState.update { it.copy(autoRecenterCountdownSec = null) }
+        }
+    }
+
     private suspend fun launchNavigation(destination: Destination, appOverride: NavApp?) {
         val targetApp = appOverride ?: uiState.value.preferredNavApp
         if (targetApp == NavApp.BUILT_IN) {
+            cancelAutoRecenter()
             val result = navigationRepository.startRoute(destination)
             result.onSuccess {
                 overlayState.update {
                     it.copy(
                         activeDockOverlay = null,
                         droppedPin = null,
+                        showTurnStepsSheet = false,
                         mapCameraMode = preferredFollowMode,
                     )
                 }
@@ -835,6 +999,7 @@ class DashboardViewModel @Inject constructor(
 
     companion object {
         private const val ARTWORK_MAX_PX = 256
+        private const val AUTO_RECENTER_SECONDS = 8
     }
 }
 

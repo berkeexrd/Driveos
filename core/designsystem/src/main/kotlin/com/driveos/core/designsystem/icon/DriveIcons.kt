@@ -16,7 +16,7 @@ enum class DriveGlyph {
     CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_UP, CHEVRON_DOWN,
     ARROW_UP, ARROW_DOWN, PLUS, MINUS, CHECK, CLOSE, EDIT, DRAG_HANDLE, MORE,
     THERMAL, LOCK, BLUETOOTH, GAUGE, MESSAGE, USER, EYE, EYE_OFF, RESET, EXPORT, IMPORT,
-    SUN, MOON, LAYOUT, WARNING, INFO, CALL_END, SPEAKER,
+    SUN, MOON, LAYOUT, WARNING, INFO, CALL_END, SPEAKER, SPEAKER_OFF,
     MY_LOCATION, ROUTE_OVERVIEW, COMPASS, FUEL, CHARGER, PARKING, HOSPITAL, COFFEE, LAYERS,
 
     // Maneuvers
@@ -249,6 +249,11 @@ object DriveIcons {
                 m(4f, 9.5f); h(7.5f); l(12.5f, 5f); v(19f); l(7.5f, 14.5f); h(4f); z()
                 m(16f, 9f); c(17.3f, 10.6f, 17.3f, 13.4f, 16f, 15f)
                 m(18.5f, 6.5f); c(21f, 9.6f, 21f, 14.4f, 18.5f, 17.5f)
+            }
+            DriveGlyph.SPEAKER_OFF -> stroke {
+                m(4f, 9.5f); h(7.5f); l(12.5f, 5f); v(19f); l(7.5f, 14.5f); h(4f); z()
+                m(16f, 9f); l(21f, 15f)
+                m(21f, 9f); l(16f, 15f)
             }
             DriveGlyph.MINUS -> stroke { m(5f, 12f); h(19f) }
             DriveGlyph.MORE -> {

@@ -32,6 +32,16 @@ class RouteProgressTrackerTest {
         assertThat(midProgress.remainingMeters).isLessThan(startProgress.remainingMeters)
         assertThat(midProgress.etaSeconds).isLessThan(startProgress.etaSeconds)
         assertThat(midProgress.isOffRoute).isFalse()
+        assertThat(midProgress.snappedBearingDeg).isNotNull()
+        assertThat(midProgress.remainingGeometry.size).isLessThan(startProgress.remainingGeometry.size)
+        assertThat(midProgress.remainingGeometry.first()).isEqualTo(midProgress.snappedPoint)
+
+        // Route simulator sampling stays cleanly on route
+        val (simPt, simBearing) = tracker.sampleAtDistance(tracker.totalLengthMeters * 0.4)
+        val simProgress = tracker.evaluate(simPt, now)
+        assertThat(simProgress.crossTrackErrorMeters).isLessThan(5.0)
+        assertThat(simBearing).isAtLeast(0f)
+        assertThat(simBearing).isLessThan(360f)
 
         // 500 m east of route -> off-route
         val deviated = GeoPoint(midPoint.lat, midPoint.lon + 0.008)

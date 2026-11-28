@@ -1,6 +1,9 @@
 package com.driveos.core.map.nav
 
 import com.driveos.core.map.geo.GeoMath
+import com.driveos.core.map.voice.NavVoiceController
+import com.driveos.core.map.voice.NavigationAnnouncement
+import com.driveos.core.map.voice.NavigationAnnouncementPlanner
 import com.driveos.core.model.ApplicationScope
 import com.driveos.core.model.Destination
 import com.driveos.core.model.DestinationRepository
@@ -17,6 +20,7 @@ import com.driveos.core.model.QuickDestinationEta
 import com.driveos.core.model.Route
 import com.driveos.core.model.VehicleRepository
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.ceil
@@ -37,6 +41,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,9 +50,12 @@ import kotlinx.coroutines.withContext
 /**
  * Built-in navigation engine (ADR-010, COMPLIANCE §3):
  * - Forward/reverse geocoding via [NominatimClient] (submit-only, 1 req/s, cached).
- * - Routing via [RoutingClient] (FOSSGIS OSRM default / Valhalla alternate).
- * - Live guidance progress from [VehicleRepository.vehicleState] via [RouteProgressTracker]:
- *   remaining distance, next maneuver, ETA, arrival detection, and off-route rerouting (≥ 60 m, ≤ 1 / 20 s).
+ * - Multi-route routing via [RoutingClient] (FOSSGIS OSRM default with alternatives / Valhalla alternate).
+ * - Live road-snapped guidance progress from [VehicleRepository.vehicleState] via [RouteProgressTracker]:
+ *   remaining distance, trimmed remaining polyline, next & following maneuvers ("Then..."), ETA, arrival detection,
+ *   and off-route rerouting (≥ 60 m, ≤ 1 / 20 s).
+ * - Live Neural AI turn-by-turn voice announcements via [NavigationAnnouncementPlanner] + [NavVoiceController].
+ * - Interactive Route Simulation mode ([startSimulatedDrive]) for full live driving & voice testing indoors.
  * - Home/Work quick destination ETAs from [DestinationRepository], throttled to ≤ 1 refresh / 2 min.
  */
 @Singleton
@@ -56,6 +64,7 @@ class NavigationRepositoryImpl @Inject constructor(
     private val destinationRepository: DestinationRepository,
     private val nominatim: NominatimClient,
     private val routing: RoutingClient,
+    private val voiceController: NavVoiceController,
     private val clock: DriveClock,
     @ApplicationScope private val scope: CoroutineScope,
     @Dispatcher(DriveDispatchers.IO) private val io: CoroutineDispatcher,
@@ -65,7 +74,9 @@ class NavigationRepositoryImpl @Inject constructor(
     override val state: StateFlow<NavigationState> = _state.asStateFlow()
 
     private val routeMutex = Mutex()
+    private val announcementPlanner = NavigationAnnouncementPlanner()
     private var guidanceJob: Job? = null
+    private var voiceJob: Job? = null
 
     private val quickTargets: Flow<List<Destination>> = combine(
         destinationRepository.home,
@@ -139,8 +150,7 @@ class NavigationRepositoryImpl @Inject constructor(
 
     override suspend fun startRoute(destination: Destination): Result<Route> = withContext(io) {
         routeMutex.withLock {
-            guidanceJob?.cancel()
-            guidanceJob = null
+            cancelActiveGuidanceLocked()
 
             val origin = vehicleRepository.vehicleState.value.location
             if (origin == null) {
@@ -154,42 +164,158 @@ class NavigationRepositoryImpl @Inject constructor(
             }
 
             _state.value = NavigationState.Routing(destination)
-            val routeResult = routing.computeRoute(origin, destination.point)
-            val route = routeResult.getOrElse { ex ->
+            val routes = routing.computeRoutes(origin, destination.point).getOrElse { ex ->
                 val errorKind = classifyError(ex)
                 _state.value = NavigationState.Error(destination, errorKind, ex.message)
                 return@withContext Result.failure(ex)
             }
+            val primary = routes.first()
+            val alternatives = routes.drop(1)
 
             runCatching { destinationRepository.recordRecent(destination) }
-            val tracker = RouteProgressTracker(route)
+            val tracker = RouteProgressTracker(primary)
             val initialProgress = tracker.evaluate(origin, clock.nowEpochMs())
-            _state.value = if (initialProgress.isArrived) {
-                NavigationState.Arrived(destination)
+            val isTr = isTurkishLocale()
+            if (initialProgress.isArrived) {
+                _state.value = NavigationState.Arrived(destination)
+                announcementPlanner.onArrived(destination.label, isTr)?.let { speakAsync(it) }
             } else {
-                initialProgress.toActiveState(destination, route)
+                val active = initialProgress.toActiveState(
+                    destination = destination,
+                    route = primary,
+                    alternatives = alternatives,
+                    isSimulated = false,
+                    simulatedSpeedKph = null,
+                )
+                _state.value = active
+                speakAsync(announcementPlanner.onRouteStarted(isTr))
+                guidanceJob = scope.launch(io) {
+                    trackGuidance(destination, primary, alternatives, tracker)
+                }
             }
-            if (!initialProgress.isArrived) {
-                guidanceJob = scope.launch(io) { trackGuidance(destination, route, tracker) }
+            Result.success(primary)
+        }
+    }
+
+    override suspend fun startSimulatedDrive(destination: Destination): Result<Route> = withContext(io) {
+        routeMutex.withLock {
+            cancelActiveGuidanceLocked()
+
+            val liveLoc = vehicleRepository.vehicleState.value.location
+            val origin = when {
+                liveLoc != null && GeoMath.haversineMeters(liveLoc, destination.point) > 120.0 -> liveLoc
+                GeoMath.haversineMeters(SIM_DEFAULT_ORIGIN, destination.point) > 150.0 -> SIM_DEFAULT_ORIGIN
+                else -> SIM_FALLBACK_ORIGIN
             }
-            Result.success(route)
+
+            _state.value = NavigationState.Routing(destination)
+            val routes = routing.computeRoutes(origin, destination.point).getOrElse { ex ->
+                val errorKind = classifyError(ex)
+                _state.value = NavigationState.Error(destination, errorKind, ex.message)
+                return@withContext Result.failure(ex)
+            }
+            val primary = routes.first()
+            val alternatives = routes.drop(1)
+
+            runCatching { destinationRepository.recordRecent(destination) }
+            val tracker = RouteProgressTracker(primary)
+            val (startPt, startBearing) = tracker.sampleAtDistance(0.0)
+            val initialProgress = tracker.evaluate(startPt, clock.nowEpochMs())
+            val isTr = isTurkishLocale()
+            val active = initialProgress.toActiveState(
+                destination = destination,
+                route = primary,
+                alternatives = alternatives,
+                isSimulated = true,
+                simulatedSpeedKph = SIM_CRUISE_KPH,
+                bearingOverride = startBearing,
+            )
+            _state.value = active
+            speakAsync(announcementPlanner.onRouteStarted(isTr))
+            guidanceJob = scope.launch(io) {
+                runSimulatedDrive(destination, primary, alternatives, tracker)
+            }
+            Result.success(primary)
+        }
+    }
+
+    override suspend fun selectAlternativeRoute(index: Int): Boolean = withContext(io) {
+        routeMutex.withLock {
+            val current = _state.value as? NavigationState.Active ?: return@withContext false
+            val chosen = current.alternativeRoutes.getOrNull(index) ?: return@withContext false
+            val remainingAlternatives = buildList {
+                add(current.route)
+                current.alternativeRoutes.forEachIndexed { idx, r ->
+                    if (idx != index) add(r)
+                }
+            }
+            guidanceJob?.cancel()
+            guidanceJob = null
+            announcementPlanner.reset()
+
+            val tracker = RouteProgressTracker(chosen)
+            val anchor = current.snappedLocation
+                ?: vehicleRepository.vehicleState.value.location
+                ?: chosen.geometry.firstOrNull()
+                ?: return@withContext false
+            val progress = tracker.evaluate(anchor, clock.nowEpochMs())
+            _state.value = progress.toActiveState(
+                destination = current.destination,
+                route = chosen,
+                alternatives = remainingAlternatives,
+                isSimulated = current.isSimulated,
+                simulatedSpeedKph = if (current.isSimulated) (current.simulatedSpeedKph ?: SIM_CRUISE_KPH) else null,
+            )
+            guidanceJob = if (current.isSimulated) {
+                scope.launch(io) {
+                    runSimulatedDrive(
+                        destination = current.destination,
+                        route = chosen,
+                        alternatives = remainingAlternatives,
+                        tracker = tracker,
+                        initialTraveledMeters = progress.traveledMeters,
+                    )
+                }
+            } else {
+                scope.launch(io) {
+                    trackGuidance(current.destination, chosen, remainingAlternatives, tracker)
+                }
+            }
+            true
         }
     }
 
     override suspend fun stop() = withContext(io) {
         routeMutex.withLock {
-            guidanceJob?.cancel()
-            guidanceJob = null
+            cancelActiveGuidanceLocked()
             _state.value = NavigationState.Idle
+        }
+    }
+
+    private fun cancelActiveGuidanceLocked() {
+        guidanceJob?.cancel()
+        guidanceJob = null
+        voiceJob?.cancel()
+        voiceJob = null
+        voiceController.stop()
+        announcementPlanner.reset()
+    }
+
+    private fun speakAsync(announcement: NavigationAnnouncement) {
+        voiceJob?.cancel()
+        voiceJob = scope.launch(io) {
+            runCatching { voiceController.announce(announcement) }
         }
     }
 
     private suspend fun trackGuidance(
         destination: Destination,
         initialRoute: Route,
+        initialAlternatives: List<Route>,
         initialTracker: RouteProgressTracker,
     ) {
         var currentRoute = initialRoute
+        var currentAlternatives = initialAlternatives
         var tracker = initialTracker
         var lastRerouteElapsedMs = Long.MIN_VALUE
 
@@ -199,31 +325,52 @@ class NavigationRepositoryImpl @Inject constructor(
                 .filterNotNull()
                 .distinctUntilChanged()
                 .collect { loc ->
+                    val isTr = isTurkishLocale()
                     val progress = tracker.evaluate(loc, clock.nowEpochMs())
                     if (progress.isArrived) {
                         _state.value = NavigationState.Arrived(destination)
+                        announcementPlanner.onArrived(destination.label, isTr)?.let { speakAsync(it) }
                         return@collect
                     }
-                    _state.value = progress.toActiveState(destination, currentRoute)
+                    val active = progress.toActiveState(
+                        destination = destination,
+                        route = currentRoute,
+                        alternatives = currentAlternatives,
+                        isSimulated = false,
+                        simulatedSpeedKph = null,
+                    )
+                    _state.value = active
 
                     if (progress.isOffRoute) {
                         val nowElapsed = clock.elapsedRealtimeMs()
+                        announcementPlanner.onOffRoute(nowElapsed, isTr)?.let { speakAsync(it) }
                         val canReroute = lastRerouteElapsedMs == Long.MIN_VALUE ||
                             nowElapsed - lastRerouteElapsedMs >= REROUTE_MIN_INTERVAL_MS
                         if (canReroute) {
                             lastRerouteElapsedMs = nowElapsed
-                            val rerouted = routing.computeRoute(loc, destination.point).getOrNull()
-                            if (rerouted != null) {
-                                currentRoute = rerouted
-                                tracker = RouteProgressTracker(rerouted)
+                            val reroutedList = routing.computeRoutes(loc, destination.point).getOrNull()
+                            if (!reroutedList.isNullOrEmpty()) {
+                                currentRoute = reroutedList.first()
+                                currentAlternatives = reroutedList.drop(1)
+                                tracker = RouteProgressTracker(currentRoute)
+                                announcementPlanner.reset()
                                 val updated = tracker.evaluate(loc, clock.nowEpochMs())
                                 _state.value = if (updated.isArrived) {
+                                    announcementPlanner.onArrived(destination.label, isTr)?.let { speakAsync(it) }
                                     NavigationState.Arrived(destination)
                                 } else {
-                                    updated.toActiveState(destination, rerouted)
+                                    updated.toActiveState(
+                                        destination = destination,
+                                        route = currentRoute,
+                                        alternatives = currentAlternatives,
+                                        isSimulated = false,
+                                        simulatedSpeedKph = null,
+                                    )
                                 }
                             }
                         }
+                    } else {
+                        announcementPlanner.onProgress(active, isTr)?.let { speakAsync(it) }
                     }
                 }
         } catch (ce: CancellationException) {
@@ -231,17 +378,86 @@ class NavigationRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun RouteProgress.toActiveState(destination: Destination, route: Route): NavigationState.Active =
-        NavigationState.Active(
-            destination = destination,
-            route = route,
-            nextManeuver = nextManeuver,
-            distanceToNextManeuverMeters = distanceToNextManeuverMeters,
-            remainingMeters = remainingMeters,
-            etaSeconds = etaSeconds,
-            arrivalEpochMs = arrivalEpochMs,
-            isOffRoute = isOffRoute,
-        )
+    private suspend fun runSimulatedDrive(
+        destination: Destination,
+        route: Route,
+        alternatives: List<Route>,
+        tracker: RouteProgressTracker,
+        initialTraveledMeters: Double = 0.0,
+    ) {
+        var traveled = initialTraveledMeters
+        var speedKph = SIM_CRUISE_KPH
+        val totalLen = tracker.totalLengthMeters
+        try {
+            while (scope.isActive) {
+                delay(SIM_TICK_MS)
+                val dtSec = SIM_TICK_MS / 1_000.0
+                val (pos, bearing) = tracker.sampleAtDistance(traveled)
+                val progress = tracker.evaluate(pos, clock.nowEpochMs())
+                val isTr = isTurkishLocale()
+
+                // Realistic automotive speed profile: faster on long straights, smoothly slowing before turns.
+                val distTurn = progress.distanceToNextManeuverMeters ?: 300.0
+                val targetSpeedKph = when {
+                    progress.remainingMeters <= 100.0 -> 24f
+                    distTurn <= 90.0 -> 28f
+                    distTurn <= 220.0 -> 46f
+                    distTurn >= 600.0 -> 78f
+                    else -> SIM_CRUISE_KPH
+                }
+                speedKph += (targetSpeedKph - speedKph) * 0.22f
+                traveled = (traveled + (speedKph / 3.6) * dtSec).coerceAtMost(totalLen)
+
+                if (progress.isArrived || traveled >= totalLen - RouteProgressTracker.ARRIVAL_METERS) {
+                    _state.value = NavigationState.Arrived(destination)
+                    announcementPlanner.onArrived(destination.label, isTr)?.let { speakAsync(it) }
+                    return
+                }
+
+                val active = progress.toActiveState(
+                    destination = destination,
+                    route = route,
+                    alternatives = alternatives,
+                    isSimulated = true,
+                    simulatedSpeedKph = speedKph,
+                    bearingOverride = bearing,
+                )
+                _state.value = active
+                announcementPlanner.onProgress(active, isTr)?.let { speakAsync(it) }
+            }
+        } catch (ce: CancellationException) {
+            throw ce
+        }
+    }
+
+    private fun RouteProgress.toActiveState(
+        destination: Destination,
+        route: Route,
+        alternatives: List<Route>,
+        isSimulated: Boolean,
+        simulatedSpeedKph: Float?,
+        bearingOverride: Float? = null,
+    ): NavigationState.Active = NavigationState.Active(
+        destination = destination,
+        route = route,
+        nextManeuver = nextManeuver,
+        distanceToNextManeuverMeters = distanceToNextManeuverMeters,
+        remainingMeters = remainingMeters,
+        etaSeconds = etaSeconds,
+        arrivalEpochMs = arrivalEpochMs,
+        isOffRoute = isOffRoute,
+        followingManeuver = followingManeuver,
+        distanceToFollowingManeuverMeters = distanceToFollowingManeuverMeters,
+        snappedLocation = snappedPoint,
+        snappedBearingDeg = bearingOverride ?: snappedBearingDeg,
+        remainingGeometry = remainingGeometry,
+        alternativeRoutes = alternatives,
+        nextManeuverIndex = nextManeuverIndex,
+        isSimulated = isSimulated,
+        simulatedSpeedKph = simulatedSpeedKph,
+    )
+
+    private fun isTurkishLocale(): Boolean = Locale.getDefault().language.equals("tr", ignoreCase = true)
 
     private fun classifyError(ex: Throwable): NavigationError {
         val msg = ex.message.orEmpty()
@@ -262,5 +478,9 @@ class NavigationRepositoryImpl @Inject constructor(
         const val QUICK_ETA_INTERVAL_MS = 120_000L
         const val QUICK_ETA_POLL_MS = 30_000L
         const val QUICK_ETA_MOVE_M = 500.0
+        const val SIM_TICK_MS = 200L
+        const val SIM_CRUISE_KPH = 56f
+        val SIM_DEFAULT_ORIGIN = GeoPoint(41.0225, 28.9756) // Karaköy
+        val SIM_FALLBACK_ORIGIN = GeoPoint(41.0082, 28.9784) // Sultanahmet
     }
 }

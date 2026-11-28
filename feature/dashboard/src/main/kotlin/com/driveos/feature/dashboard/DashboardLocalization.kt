@@ -27,6 +27,7 @@ internal fun UiText.asString(): String = when (this) {
             when (arg) {
                 is UiText -> arg.asString()
                 is NavApp -> arg.localizedLabel()
+                is com.driveos.core.map.settings.VoiceGuidanceMode -> arg.localizedLabel()
                 else -> arg
             }
         }
@@ -113,6 +114,14 @@ internal fun com.driveos.core.map.settings.MapStylePreset.localizedLabel(): Stri
     com.driveos.core.map.settings.MapStylePreset.BRIGHT -> stringResource(R.string.map_style_bright)
     com.driveos.core.map.settings.MapStylePreset.DARK -> stringResource(R.string.map_style_dark)
     com.driveos.core.map.settings.MapStylePreset.SATELLITE -> stringResource(R.string.map_style_satellite)
+}
+
+@Composable
+internal fun com.driveos.core.map.settings.VoiceGuidanceMode.localizedLabel(): String = when (this) {
+    com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL -> stringResource(R.string.voice_mode_ai_neural)
+    com.driveos.core.map.settings.VoiceGuidanceMode.NATURAL_TTS -> stringResource(R.string.voice_mode_natural_tts)
+    com.driveos.core.map.settings.VoiceGuidanceMode.CHIMES_ONLY -> stringResource(R.string.voice_mode_chimes_only)
+    com.driveos.core.map.settings.VoiceGuidanceMode.MUTED -> stringResource(R.string.voice_mode_muted)
 }
 
 @Composable

@@ -112,11 +112,31 @@ internal class FakeObdRepository : ObdRepository {
     }
 }
 
+internal class FakeNavVoiceController : com.driveos.core.map.voice.NavVoiceController {
+    val announced = mutableListOf<com.driveos.core.map.voice.NavigationAnnouncement>()
+    var previewCount = 0
+    var stopCount = 0
+
+    override suspend fun announce(announcement: com.driveos.core.map.voice.NavigationAnnouncement) {
+        announced += announcement
+    }
+
+    override suspend fun previewSample(isTurkish: Boolean) {
+        previewCount++
+    }
+
+    override fun stop() {
+        stopCount++
+    }
+}
+
 internal class FakeNavigationRepository : NavigationRepository {
     override val state = MutableStateFlow<NavigationState>(NavigationState.Idle)
     override val quickDestinationEtas = MutableStateFlow<List<QuickDestinationEta>>(emptyList())
     var searchResults: List<GeocodeResult> = emptyList()
     var lastSearchQuery: String? = null
+    var lastSelectedAltIndex: Int? = null
+    var simulatedStartCount: Int = 0
 
     override suspend fun search(query: String, near: GeoPoint?, limit: Int): Result<List<GeocodeResult>> {
         lastSearchQuery = query
@@ -132,6 +152,12 @@ internal class FakeNavigationRepository : NavigationRepository {
             durationSec = 840.0,
             maneuvers = listOf(Maneuver(ManeuverType.RIGHT, 350.0, "Barbaros Blv")),
         )
+        val altRoute = Route(
+            geometry = listOf(GeoPoint(41.0, 29.0), GeoPoint(41.005, 29.005), destination.point),
+            distanceMeters = 9100.0,
+            durationSec = 960.0,
+            maneuvers = listOf(Maneuver(ManeuverType.LEFT, 500.0, "Sahil Yolu")),
+        )
         state.value = NavigationState.Active(
             destination = destination,
             route = route,
@@ -140,8 +166,29 @@ internal class FakeNavigationRepository : NavigationRepository {
             remainingMeters = 8400.0,
             etaSeconds = 840L,
             arrivalEpochMs = 1_700_000_840_000L,
+            alternativeRoutes = listOf(altRoute),
         )
         return Result.success(route)
+    }
+
+    override suspend fun startSimulatedDrive(destination: Destination): Result<Route> {
+        simulatedStartCount++
+        val route = startRoute(destination).getOrThrow()
+        val cur = state.value as NavigationState.Active
+        state.value = cur.copy(isSimulated = true, simulatedSpeedKph = 58f)
+        return Result.success(route)
+    }
+
+    override suspend fun selectAlternativeRoute(index: Int): Boolean {
+        val cur = state.value as? NavigationState.Active ?: return false
+        val chosen = cur.alternativeRoutes.getOrNull(index) ?: return false
+        lastSelectedAltIndex = index
+        state.value = cur.copy(
+            route = chosen,
+            nextManeuver = chosen.maneuvers.firstOrNull(),
+            alternativeRoutes = listOf(cur.route),
+        )
+        return true
     }
 
     override suspend fun stop() {

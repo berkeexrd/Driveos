@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -153,9 +154,11 @@ fun DashboardScreen(
                     layoutInfo.composition == LayoutComposition.ULTRA_WIDE -> 0.50f to 0.65f
                     else -> 0.57f to 0.64f
                 }
+                val activeNavForMap = uiState.navigation as? NavigationState.Active
                 val mapState = remember(
                     uiState.vehicle,
-                    uiState.navigation,
+                    activeNavForMap,
+                    uiState.effectiveSpeedKph,
                     uiState.theme.accentArgb,
                     uiState.isNight,
                     uiState.performancePolicy.mapMaxFps,
@@ -170,7 +173,7 @@ fun DashboardScreen(
                 ) {
                     DriveMapState(
                         vehicle = uiState.vehicle,
-                        route = (uiState.navigation as? NavigationState.Active)?.route,
+                        route = activeNavForMap?.route,
                         accentArgb = uiState.theme.accentArgb,
                         isNight = uiState.isNight,
                         followVehicle = uiState.overlay.mapCameraMode == MapCameraMode.FOLLOW_3D ||
@@ -184,6 +187,13 @@ fun DashboardScreen(
                         droppedPin = uiState.overlay.droppedPin?.point,
                         safeMargins = safeMargins,
                         mapStyle = uiState.overlay.mapStyle,
+                        remainingRouteGeometry = activeNavForMap?.remainingGeometry,
+                        alternativeRoutes = activeNavForMap?.alternativeRoutes.orEmpty(),
+                        nextManeuverLocation = activeNavForMap?.nextManeuver?.location,
+                        distanceToNextManeuverMeters = activeNavForMap?.distanceToNextManeuverMeters,
+                        snappedLocation = activeNavForMap?.snappedLocation,
+                        snappedBearingDeg = activeNavForMap?.snappedBearingDeg,
+                        drivingSpeedKph = uiState.effectiveSpeedKph,
                     )
                 }
 
@@ -211,6 +221,7 @@ fun DashboardScreen(
                             composeCanvasModifier = Modifier.glassBackdropSource(backdrop, glassStyle),
                             onUserGesture = { onEvent(DashboardEvent.MapUserGesture) },
                             onMapLongClick = { point -> onEvent(DashboardEvent.MapLongPress(point)) },
+                            onSelectAlternativeRoute = { idx -> onEvent(DashboardEvent.SelectAlternativeRoute(idx)) },
                         )
                     }
 
@@ -294,6 +305,53 @@ fun DashboardScreen(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = if (isPhonePortrait) 210.dp else DriveTheme.dimens.dockTarget + 18.dp)
+                                    .widthIn(max = 480.dp),
+                            )
+                        }
+
+                        // Landscape Alternative Route switcher pills (Portrait renders them directly below the top turn banner).
+                        if (!isPhonePortrait &&
+                            layoutInfo.composition != LayoutComposition.PORTRAIT &&
+                            activeNavForMap != null &&
+                            activeNavForMap.alternativeRoutes.isNotEmpty() &&
+                            uiState.overlay.activeDockOverlay == null &&
+                            !uiState.overlay.showTurnStepsSheet
+                        ) {
+                            AlternativeRoutesRow(
+                                activeNav = activeNavForMap,
+                                speedUnit = uiState.units.speed,
+                                onSelectAlternative = { idx -> onEvent(DashboardEvent.SelectAlternativeRoute(idx)) },
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 64.dp),
+                            )
+                        }
+
+                        // Expandable Turn-by-Turn Route Steps Sheet (triggered by tapping top turn banner or info panel maneuver).
+                        if (activeNavForMap != null &&
+                            uiState.overlay.showTurnStepsSheet &&
+                            uiState.overlay.activeDockOverlay == null
+                        ) {
+                            TurnStepsOverlayCard(
+                                activeNav = activeNavForMap,
+                                speedUnit = uiState.units.speed,
+                                onClose = { onEvent(DashboardEvent.ToggleTurnSteps) },
+                                modifier = Modifier
+                                    .align(if (isPhonePortrait) Alignment.BottomCenter else Alignment.CenterStart)
+                                    .padding(bottom = if (isPhonePortrait) 78.dp else DriveTheme.dimens.dockTarget + 18.dp)
+                                    .widthIn(max = if (isPhonePortrait) 520.dp else 440.dp),
+                            )
+                        }
+
+                        // Arrival confirmation banner when reaching the destination.
+                        val arrived = uiState.navigation as? NavigationState.Arrived
+                        if (arrived != null && uiState.overlay.activeDockOverlay == null) {
+                            ArrivedOverlayCard(
+                                destinationLabel = arrived.destination.label,
+                                onDone = { onEvent(DashboardEvent.StopNavigation) },
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = if (isPhonePortrait) 210.dp else DriveTheme.dimens.dockTarget + 22.dp)
                                     .widthIn(max = 460.dp),
                             )
                         }
@@ -424,9 +482,10 @@ private fun CompactLandscapeLayout(
                 onEvent = onEvent,
                 compact = true,
                 showThemeToggle = false,
+                showZoomCapsule = layoutInfo.heightDp >= 540f,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(top = 24.dp, bottom = 52.dp),
+                    .padding(top = 36.dp, bottom = 16.dp),
             )
         }
 
@@ -833,14 +892,23 @@ private fun PortraitDashboardLayout(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (showTopNavBanner && activeNav != null) {
-                    // Prominent CarPlay/Tesla Turn-by-Turn Top Guidance Card
+                    // Prominent CarPlay/Tesla Turn-by-Turn Top Guidance Card (tap maneuver to view all steps)
                     ActiveNavTopBanner(
                         activeNav = activeNav,
                         speedUnit = uiState.units.speed,
+                        onToggleSteps = { onEvent(DashboardEvent.ToggleTurnSteps) },
                         onOpenSearch = { onEvent(DashboardEvent.OpenSearch) },
                         onStop = { onEvent(DashboardEvent.StopNavigation) },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (activeNav.alternativeRoutes.isNotEmpty() && !uiState.overlay.showTurnStepsSheet) {
+                        AlternativeRoutesRow(
+                            activeNav = activeNav,
+                            speedUnit = uiState.units.speed,
+                            onSelectAlternative = { idx -> onEvent(DashboardEvent.SelectAlternativeRoute(idx)) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -920,6 +988,7 @@ private fun PortraitDashboardLayout(
                 onEvent = onEvent,
                 compact = true,
                 showThemeToggle = !isShortSquare,
+                showZoomCapsule = !isShortSquare,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(bottom = 8.dp),
@@ -1107,7 +1176,17 @@ internal fun DashboardInfoPanel(
                 val next = activeNav.nextManeuver
                 if (horizontalSummary) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (onEvent != null) {
+                                    Modifier.driveFocusable(RoundedCornerShape(12.dp), onClick = {
+                                        onEvent(DashboardEvent.ToggleTurnSteps)
+                                    })
+                                } else {
+                                    Modifier
+                                },
+                            ),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1144,13 +1223,83 @@ internal fun DashboardInfoPanel(
                     if (next != null) {
                         val distMeters = activeNav.distanceToNextManeuverMeters ?: next.distanceMeters
                         val (distVal, distUnit) = DashboardFormatters.formatShortDistance(distMeters, uiState.units.speed)
-                        NextTurnCard(
-                            maneuver = next.type,
-                            distance = distVal,
-                            distanceUnit = distUnit,
-                            street = next.streetName ?: activeNav.destination.label,
-                            compact = compact,
+                        val exitSuffix = next.exitNumber?.let { " · ${stringResource(R.string.nav_roundabout_exit, it)}" }.orEmpty()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (onEvent != null) {
+                                        Modifier.driveFocusable(RoundedCornerShape(14.dp), onClick = {
+                                            onEvent(DashboardEvent.ToggleTurnSteps)
+                                        })
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            NextTurnCard(
+                                maneuver = next.type,
+                                distance = distVal,
+                                distanceUnit = distUnit,
+                                street = (next.streetName ?: activeNav.destination.label) + exitSuffix,
+                                compact = compact,
+                            )
+                        }
+                    }
+                    val following = activeNav.followingManeuver
+                    if (following != null && !compact) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(c.activePill)
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.nav_then_prefix),
+                                style = DriveTheme.typography.labelSmall,
+                                color = c.textMuted,
+                            )
+                            DriveIcon(
+                                glyph = following.type.glyph(),
+                                contentDescription = null,
+                                tint = c.accent,
+                                size = 18.dp,
+                            )
+                            Text(
+                                text = following.streetName?.takeIf { it.isNotBlank() }
+                                    ?: following.exitNumber?.let { stringResource(R.string.nav_roundabout_exit, it) }
+                                    ?: "",
+                                style = DriveTheme.typography.labelSmall,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (activeNav.isOffRoute) {
+                        Text(
+                            text = stringResource(R.string.nav_recalculating),
+                            style = DriveTheme.typography.labelSmall,
+                            color = c.warning,
+                            maxLines = 1,
                         )
+                    } else if (activeNav.isSimulated) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(c.accent.copy(alpha = 0.22f))
+                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.nav_simulation_badge),
+                                style = DriveTheme.typography.labelSmall,
+                                color = c.accent,
+                                maxLines = 1,
+                            )
+                        }
                     }
                     if (!compact) {
                         HairlineDivider()
@@ -1748,6 +1897,7 @@ private fun MapControlStack(
     compact: Boolean,
     showThemeToggle: Boolean,
     modifier: Modifier = Modifier,
+    showZoomCapsule: Boolean = true,
 ) {
     val c = DriveTheme.colors
     val btnSize = if (compact) 44.dp else 48.dp
@@ -1810,37 +1960,39 @@ private fun MapControlStack(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Grouped Zoom +/- glass capsule
-            Column(
-                modifier = Modifier
-                    .glassSurface(RoundedCornerShape(18.dp))
-                    .width(btnSize),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Box(
+            // Grouped Zoom +/- glass capsule (hidden on ultra-short 480dp/720-square screens where pinch-zoom suffices)
+            if (showZoomCapsule) {
+                Column(
                     modifier = Modifier
-                        .size(btnSize)
-                        .driveFocusable(
-                            RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-                            onClick = { onEvent(DashboardEvent.MapZoomIn) },
-                            onClickLabel = stringResource(R.string.map_zoom_in_desc),
-                        ),
-                    contentAlignment = Alignment.Center,
+                        .glassSurface(RoundedCornerShape(18.dp))
+                        .width(btnSize),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    DriveIcon(DriveGlyph.PLUS, contentDescription = stringResource(R.string.map_zoom_in_desc), tint = c.textPrimary, size = iconSize)
-                }
-                HairlineDivider(modifier = Modifier.padding(horizontal = 8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(btnSize)
-                        .driveFocusable(
-                            RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
-                            onClick = { onEvent(DashboardEvent.MapZoomOut) },
-                            onClickLabel = stringResource(R.string.map_zoom_out_desc),
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    DriveIcon(DriveGlyph.MINUS, contentDescription = stringResource(R.string.map_zoom_out_desc), tint = c.textPrimary, size = iconSize)
+                    Box(
+                        modifier = Modifier
+                            .size(btnSize)
+                            .driveFocusable(
+                                RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                                onClick = { onEvent(DashboardEvent.MapZoomIn) },
+                                onClickLabel = stringResource(R.string.map_zoom_in_desc),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DriveIcon(DriveGlyph.PLUS, contentDescription = stringResource(R.string.map_zoom_in_desc), tint = c.textPrimary, size = iconSize)
+                    }
+                    HairlineDivider(modifier = Modifier.padding(horizontal = 8.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(btnSize)
+                            .driveFocusable(
+                                RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
+                                onClick = { onEvent(DashboardEvent.MapZoomOut) },
+                                onClickLabel = stringResource(R.string.map_zoom_out_desc),
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DriveIcon(DriveGlyph.MINUS, contentDescription = stringResource(R.string.map_zoom_out_desc), tint = c.textPrimary, size = iconSize)
+                    }
                 }
             }
 
@@ -1865,8 +2017,39 @@ private fun MapControlStack(
                 )
             }
 
-            // Route Overview toggle (only when actively navigating)
+            // 1-tap Voice Guidance toggle + Route Overview toggle (when actively navigating)
             if (isNavigating) {
+                val voiceMode = uiState.overlay.voiceMode
+                val isMuted = voiceMode == com.driveos.core.map.settings.VoiceGuidanceMode.MUTED
+                val isChimesOnly = voiceMode == com.driveos.core.map.settings.VoiceGuidanceMode.CHIMES_ONLY
+                val voiceTint = when {
+                    isMuted -> c.textMuted
+                    isChimesOnly -> c.warning
+                    else -> c.accent
+                }
+                Box(
+                    modifier = Modifier
+                        .size(btnSize)
+                        .glassSurface(CircleShape)
+                        .background(
+                            if (!isMuted) voiceTint.copy(alpha = 0.18f) else Color.Transparent,
+                            CircleShape,
+                        )
+                        .driveFocusable(
+                            CircleShape,
+                            onClick = { onEvent(DashboardEvent.CycleVoiceMode) },
+                            onClickLabel = stringResource(R.string.map_voice_toggle_desc),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DriveIcon(
+                        glyph = if (isMuted) DriveGlyph.SPEAKER_OFF else DriveGlyph.SPEAKER,
+                        contentDescription = stringResource(R.string.map_voice_toggle_desc),
+                        tint = voiceTint,
+                        size = iconSize,
+                    )
+                }
+
                 Box(
                     modifier = Modifier
                         .size(btnSize)
@@ -1888,7 +2071,8 @@ private fun MapControlStack(
                 }
             }
 
-            // Recenter on vehicle button (accent-filled highlight whenever user panned away)
+            // Recenter on vehicle button (accent-filled highlight whenever user panned away; displays auto-recenter countdown)
+            val countdownSec = uiState.overlay.autoRecenterCountdownSec
             Box(
                 modifier = Modifier
                     .size(btnSize)
@@ -1901,12 +2085,21 @@ private fun MapControlStack(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                DriveIcon(
-                    DriveGlyph.MY_LOCATION,
-                    contentDescription = stringResource(R.string.map_recenter_desc),
-                    tint = if (isDetached) c.onAccent else c.accent,
-                    size = iconSize,
-                )
+                if (countdownSec != null && isDetached) {
+                    Text(
+                        text = "${countdownSec}s",
+                        style = DriveTheme.typography.labelLarge,
+                        color = c.onAccent,
+                        maxLines = 1,
+                    )
+                } else {
+                    DriveIcon(
+                        DriveGlyph.MY_LOCATION,
+                        contentDescription = stringResource(R.string.map_recenter_desc),
+                        tint = if (isDetached) c.onAccent else c.accent,
+                        size = iconSize,
+                    )
+                }
             }
 
             // Quick Map Style / Layers button (Auto · Classic Bright · Dark 3D · Satellite Hybrid)
@@ -1958,12 +2151,14 @@ private fun MapControlStack(
 
 /**
  * Prominent top turn-by-turn guidance card for Portrait phones/tablets: crisp maneuver icon badge,
- * large distance, untruncated street name, quick search, and 1-tap Stop Route action.
+ * large distance, roundabout exit pill, tappable Turn Steps sheet trigger, "Then" secondary maneuver bar,
+ * simulation/off-route indicator, quick search, and 1-tap Stop Route action.
  */
 @Composable
 private fun ActiveNavTopBanner(
     activeNav: NavigationState.Active,
     speedUnit: com.driveos.core.model.SpeedUnit,
+    onToggleSteps: () -> Unit,
     onOpenSearch: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1975,72 +2170,377 @@ private fun ActiveNavTopBanner(
     val streetTitle = next?.streetName?.takeIf { it.isNotBlank() } ?: activeNav.destination.label
 
     GlassPanel(modifier = modifier) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Tappable maneuver block opens full scrollable Turn-by-Turn Route Steps sheet
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .driveFocusable(
+                            RoundedCornerShape(14.dp),
+                            onClick = onToggleSteps,
+                            onClickLabel = stringResource(R.string.nav_steps_title),
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(c.accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DriveIcon(
+                            glyph = (next?.type ?: com.driveos.core.model.ManeuverType.STRAIGHT).glyph(),
+                            contentDescription = null,
+                            tint = c.onAccent,
+                            size = 32.dp,
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = distVal,
+                                style = DriveTheme.typography.eta,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = distUnit,
+                                style = DriveTheme.typography.label,
+                                color = c.accent,
+                            )
+                            next?.exitNumber?.let { exitNum ->
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(c.accent.copy(alpha = 0.22f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.nav_roundabout_exit, exitNum),
+                                        style = DriveTheme.typography.labelSmall,
+                                        color = c.accent,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            if (activeNav.isSimulated) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(c.accent.copy(alpha = 0.18f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.nav_simulation_badge),
+                                        style = DriveTheme.typography.labelSmall,
+                                        color = c.accent,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = if (activeNav.isOffRoute) {
+                                    stringResource(R.string.nav_recalculating)
+                                } else {
+                                    streetTitle
+                                },
+                                style = DriveTheme.typography.labelLarge,
+                                color = if (activeNav.isOffRoute) c.warning else c.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            DriveIcon(
+                                glyph = DriveGlyph.CHEVRON_DOWN,
+                                contentDescription = stringResource(R.string.nav_steps_title),
+                                tint = c.textMuted,
+                                size = 16.dp,
+                            )
+                        }
+                    }
+                }
+                DriveIconButton(
+                    glyph = DriveGlyph.SEARCH,
+                    contentDescription = stringResource(R.string.dashboard_where_to),
+                    onClick = onOpenSearch,
+                    filled = true,
+                    size = 44.dp,
+                )
+                DriveIconButton(
+                    glyph = DriveGlyph.CLOSE,
+                    contentDescription = stringResource(R.string.nav_stop),
+                    onClick = onStop,
+                    filled = true,
+                    tint = c.overspeed,
+                    size = 44.dp,
+                )
+            }
+
+            // "Then ..." secondary maneuver strip when two turns follow closely
+            val following = activeNav.followingManeuver
+            if (following != null) {
+                HairlineDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(c.activePill.copy(alpha = 0.5f))
+                        .padding(horizontal = 16.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.nav_then_prefix),
+                        style = DriveTheme.typography.labelSmall,
+                        color = c.textMuted,
+                    )
+                    DriveIcon(
+                        glyph = following.type.glyph(),
+                        contentDescription = null,
+                        tint = c.accent,
+                        size = 18.dp,
+                    )
+                    Text(
+                        text = following.streetName?.takeIf { it.isNotBlank() }
+                            ?: following.exitNumber?.let { stringResource(R.string.nav_roundabout_exit, it) }
+                            ?: "",
+                        style = DriveTheme.typography.labelSmall,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Scrollable horizontal pills allowing 1-tap switching to alternative OSRM routes (with live ETA delta). */
+@Composable
+private fun AlternativeRoutesRow(
+    activeNav: NavigationState.Active,
+    speedUnit: com.driveos.core.model.SpeedUnit,
+    onSelectAlternative: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    val primaryMin = kotlin.math.round(activeNav.route.durationSec / 60.0).toInt()
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        activeNav.alternativeRoutes.forEachIndexed { idx, alt ->
+            val altMin = kotlin.math.round(alt.durationSec / 60.0).toInt()
+            val deltaMin = altMin - primaryMin
+            val (dist, unit) = DashboardFormatters.formatRouteDistance(alt.distanceMeters, speedUnit)
+            val label = when {
+                deltaMin < 0 -> stringResource(R.string.nav_alt_route_delta_faster, -deltaMin, dist, unit)
+                deltaMin > 0 -> stringResource(R.string.nav_alt_route_delta_slower, deltaMin, dist, unit)
+                else -> stringResource(R.string.nav_alt_route_delta_same, dist, unit)
+            }
+            Row(
+                modifier = Modifier
+                    .glassSurface(CircleShape)
+                    .driveFocusable(CircleShape, onClick = { onSelectAlternative(idx) })
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                DriveIcon(DriveGlyph.ROUTE_OVERVIEW, contentDescription = null, tint = c.accent, size = 16.dp)
+                Text(
+                    text = label,
+                    style = DriveTheme.typography.labelSmall,
+                    color = if (deltaMin < 0) c.success else c.textPrimary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** Expandable Turn-by-Turn Route Steps Sheet showing every remaining maneuver along the active route. */
+@Composable
+private fun TurnStepsOverlayCard(
+    activeNav: NavigationState.Active,
+    speedUnit: com.driveos.core.model.SpeedUnit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    val remainingSteps = remember(activeNav.route, activeNav.nextManeuverIndex) {
+        val all = activeNav.route.maneuvers
+        if (all.isEmpty()) emptyList() else all.drop(activeNav.nextManeuverIndex.coerceIn(0, all.lastIndex))
+    }
+
+    GlassPanel(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(
+                        text = stringResource(R.string.nav_steps_title),
+                        style = DriveTheme.typography.title,
+                        color = c.textPrimary,
+                    )
+                    Text(
+                        text = stringResource(R.string.nav_steps_count, remainingSteps.size),
+                        style = DriveTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                    )
+                }
+                DriveIconButton(
+                    glyph = DriveGlyph.CLOSE,
+                    contentDescription = stringResource(R.string.dashboard_dismiss),
+                    onClick = onClose,
+                    filled = true,
+                    size = 42.dp,
+                )
+            }
+            HairlineDivider()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                remainingSteps.forEachIndexed { idx, step ->
+                    val distMeters = if (idx == 0) {
+                        activeNav.distanceToNextManeuverMeters ?: step.distanceMeters
+                    } else {
+                        step.distanceMeters
+                    }
+                    val (dVal, dUnit) = DashboardFormatters.formatShortDistance(distMeters, speedUnit)
+                    val title = step.streetName?.takeIf { it.isNotBlank() }
+                        ?: step.instruction?.takeIf { it.isNotBlank() }
+                        ?: activeNav.destination.label
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (idx == 0) c.accent.copy(alpha = 0.16f) else c.activePill)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (idx == 0) c.accent else c.glassFill),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            DriveIcon(
+                                glyph = step.type.glyph(),
+                                contentDescription = null,
+                                tint = if (idx == 0) c.onAccent else c.textPrimary,
+                                size = 22.dp,
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title,
+                                style = DriveTheme.typography.labelLarge,
+                                color = c.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val meta = buildString {
+                                append("$dVal $dUnit")
+                                step.exitNumber?.let { append(" · ${stringResource(R.string.nav_roundabout_exit, it)}") }
+                            }
+                            Text(
+                                text = meta,
+                                style = DriveTheme.typography.labelSmall,
+                                color = if (idx == 0) c.accent else c.textSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Luxury glass confirmation card shown upon arriving at the destination. */
+@Composable
+private fun ArrivedOverlayCard(
+    destinationLabel: String,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    GlassPanel(modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Glowing accent turn badge
             Box(
                 modifier = Modifier
-                    .size(52.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(c.accent),
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(c.success.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.Center,
             ) {
-                DriveIcon(
-                    glyph = (next?.type ?: com.driveos.core.model.ManeuverType.STRAIGHT).glyph(),
-                    contentDescription = null,
-                    tint = c.onAccent,
-                    size = 32.dp,
-                )
+                DriveIcon(DriveGlyph.CHECK, contentDescription = null, tint = c.success, size = 26.dp)
             }
             Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = distVal,
-                        style = DriveTheme.typography.eta,
-                        color = c.textPrimary,
-                        maxLines = 1,
-                    )
-                    Text(
-                        text = distUnit,
-                        style = DriveTheme.typography.label,
-                        color = c.accent,
-                        modifier = Modifier.padding(bottom = 2.dp),
-                    )
-                }
                 Text(
-                    text = streetTitle,
-                    style = DriveTheme.typography.labelLarge,
+                    text = stringResource(R.string.nav_arrived_title),
+                    style = DriveTheme.typography.heading,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                )
+                Text(
+                    text = destinationLabel,
+                    style = DriveTheme.typography.labelSmall,
                     color = c.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            DriveIconButton(
-                glyph = DriveGlyph.SEARCH,
-                contentDescription = stringResource(R.string.dashboard_where_to),
-                onClick = onOpenSearch,
-                filled = true,
-                size = 44.dp,
-            )
-            DriveIconButton(
-                glyph = DriveGlyph.CLOSE,
-                contentDescription = stringResource(R.string.nav_stop),
-                onClick = onStop,
-                filled = true,
-                tint = c.overspeed,
-                size = 44.dp,
+            DriveButton(
+                text = stringResource(R.string.nav_arrived_done),
+                style = DriveButtonStyle.PRIMARY,
+                onClick = onDone,
             )
         }
     }
 }
 
 /**
- * Floating card shown when the user long-presses anywhere on the map to inspect a location & start a route.
+ * Floating card shown when the user long-presses anywhere on the map to inspect a location, start a route,
+ * or launch an interactive live simulated drive.
  */
 @Composable
 private fun DroppedPinCard(
@@ -2094,7 +2594,7 @@ private fun DroppedPinCard(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val targetDest = Destination(
                     id = "pin-${UUID.randomUUID()}",
@@ -2110,9 +2610,16 @@ private fun DroppedPinCard(
                     modifier = Modifier.weight(1f),
                 )
                 DriveButton(
-                    text = stringResource(R.string.map_dropped_pin_save),
-                    glyph = DriveGlyph.STAR,
+                    text = stringResource(R.string.nav_simulate_drive),
+                    glyph = DriveGlyph.PLAY,
                     style = DriveButtonStyle.SECONDARY,
+                    onClick = { onEvent(DashboardEvent.StartSimulatedDrive(targetDest)) },
+                )
+                DriveIconButton(
+                    glyph = DriveGlyph.STAR,
+                    contentDescription = stringResource(R.string.map_dropped_pin_save),
+                    filled = true,
+                    size = 48.dp,
                     onClick = {
                         onEvent(DashboardEvent.SaveDestination(targetDest.copy(kind = DestinationKind.FAVORITE)))
                         onEvent(DashboardEvent.ClearDroppedPin)

@@ -4,6 +4,8 @@ import com.driveos.core.map.nav.NavigationHandoffImpl
 import com.driveos.core.map.nav.NavigationRepositoryImpl
 import com.driveos.core.map.settings.MapServiceSettings
 import com.driveos.core.map.settings.SharedPrefsMapServiceSettings
+import com.driveos.core.map.voice.NavVoiceController
+import com.driveos.core.map.voice.NavigationVoiceEngine
 import com.driveos.core.model.NavigationHandoff
 import com.driveos.core.model.NavigationRepository
 import dagger.Binds
@@ -26,4 +28,8 @@ abstract class MapModule {
     @Binds
     @Singleton
     abstract fun bindMapServiceSettings(impl: SharedPrefsMapServiceSettings): MapServiceSettings
+
+    @Binds
+    @Singleton
+    abstract fun bindNavVoiceController(impl: NavigationVoiceEngine): NavVoiceController
 }
