@@ -5,11 +5,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.driveos.core.map.MapCameraAction
+import com.driveos.core.map.MapCameraCommand
+import com.driveos.core.map.MapCameraMode
 import com.driveos.core.model.AmbientRepository
 import com.driveos.core.model.CameraFeedConfig
 import com.driveos.core.model.CameraFeedState
 import com.driveos.core.model.CameraRepository
 import com.driveos.core.model.CommsRepository
+import com.driveos.core.model.DayNightMode
 import com.driveos.core.model.Destination
 import com.driveos.core.model.DestinationRepository
 import com.driveos.core.model.DockDestination
@@ -18,6 +22,7 @@ import com.driveos.core.model.DrivingStateRepository
 import com.driveos.core.model.ExternalWidgetCard
 import com.driveos.core.model.ExternalWidgetRepository
 import com.driveos.core.model.FavoriteContact
+import com.driveos.core.model.GeoPoint
 import com.driveos.core.model.HandoffResult
 import com.driveos.core.model.HostedAppWidget
 import com.driveos.core.model.ImportMode
@@ -42,6 +47,7 @@ import com.driveos.core.model.VehicleRepository
 import com.driveos.core.model.VoiceAssistant
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -87,6 +93,8 @@ class DashboardViewModel @Inject constructor(
     private val artworkFlow = MutableStateFlow<ImageBitmap?>(null)
     private var previousOverlayBeforeReverse: DockDestination? = null
     private var reverseOverlayActive: Boolean = false
+    private val cameraCommandSeq = AtomicLong(0L)
+    private var preferredFollowMode: MapCameraMode = MapCameraMode.FOLLOW_3D
 
     private val clockTicks: Flow<Pair<Long, Long>> = flow {
         while (true) {
@@ -392,11 +400,23 @@ class DashboardViewModel @Inject constructor(
                 overlayState.update { it.copy(searchQuery = event.query, searchError = null) }
             }
             DashboardEvent.SubmitSearch -> handleSubmitSearch()
+            is DashboardEvent.SearchCategory -> {
+                overlayState.update {
+                    it.copy(
+                        activeDockOverlay = DockDestination.NAVIGATION,
+                        isCustomizingLayout = false,
+                        searchQuery = event.query,
+                        searchError = null,
+                    )
+                }
+                handleSubmitSearch(bypassKeyboardLock = true)
+            }
             is DashboardEvent.NavigateToDestination -> viewModelScope.launch {
                 launchNavigation(event.destination, event.appOverride)
             }
             DashboardEvent.StopNavigation -> viewModelScope.launch {
                 navigationRepository.stop()
+                overlayState.update { it.copy(mapCameraMode = preferredFollowMode) }
             }
             is DashboardEvent.SaveDestination -> viewModelScope.launch {
                 destinationRepository.save(event.destination)
@@ -404,6 +424,45 @@ class DashboardViewModel @Inject constructor(
             }
             is DashboardEvent.RemoveDestination -> viewModelScope.launch {
                 destinationRepository.remove(event.destinationId)
+            }
+
+            DashboardEvent.MapUserGesture -> overlayState.update {
+                if (it.mapCameraMode == MapCameraMode.FREE) it else it.copy(mapCameraMode = MapCameraMode.FREE)
+            }
+            DashboardEvent.MapRecenter -> {
+                val cmd = MapCameraCommand(cameraCommandSeq.incrementAndGet(), MapCameraAction.Recenter)
+                overlayState.update {
+                    it.copy(
+                        mapCameraMode = preferredFollowMode,
+                        mapCameraCommand = cmd,
+                    )
+                }
+            }
+            DashboardEvent.MapZoomIn -> {
+                val cmd = MapCameraCommand(cameraCommandSeq.incrementAndGet(), MapCameraAction.ZoomIn)
+                overlayState.update { it.copy(mapCameraCommand = cmd) }
+            }
+            DashboardEvent.MapZoomOut -> {
+                val cmd = MapCameraCommand(cameraCommandSeq.incrementAndGet(), MapCameraAction.ZoomOut)
+                overlayState.update { it.copy(mapCameraCommand = cmd) }
+            }
+            DashboardEvent.MapToggleOverview -> overlayState.update { cur ->
+                val next = if (cur.mapCameraMode == MapCameraMode.OVERVIEW) preferredFollowMode else MapCameraMode.OVERVIEW
+                cur.copy(mapCameraMode = next)
+            }
+            DashboardEvent.MapToggle3D -> {
+                preferredFollowMode = if (preferredFollowMode == MapCameraMode.FOLLOW_3D) {
+                    MapCameraMode.FOLLOW_2D
+                } else {
+                    MapCameraMode.FOLLOW_3D
+                }
+                overlayState.update { it.copy(mapCameraMode = preferredFollowMode) }
+            }
+            is DashboardEvent.MapLongPress -> handleMapLongPress(event.point)
+            DashboardEvent.ClearDroppedPin -> overlayState.update { it.copy(droppedPin = null) }
+            DashboardEvent.ToggleDayNight -> viewModelScope.launch {
+                val nextMode = if (uiState.value.isNight) DayNightMode.DAY else DayNightMode.NIGHT
+                settingsRepository.updateTheme { it.copy(dayNightMode = nextMode) }
             }
 
             is DashboardEvent.SendMediaCommand -> viewModelScope.launch {
@@ -643,8 +702,8 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
-    private fun handleSubmitSearch() {
-        if (!drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
+    private fun handleSubmitSearch(bypassKeyboardLock: Boolean = false) {
+        if (!bypassKeyboardLock && !drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
             showBanner(R.string.banner_search_keyboard_locked)
             return
         }
@@ -674,12 +733,44 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    private fun handleMapLongPress(point: GeoPoint) {
+        val cmd = MapCameraCommand(cameraCommandSeq.incrementAndGet(), MapCameraAction.FocusPoint(point, zoom = 15.5))
+        overlayState.update {
+            it.copy(
+                mapCameraMode = MapCameraMode.FREE,
+                mapCameraCommand = cmd,
+                droppedPin = DroppedPinState(point = point, isResolving = true),
+                activeDockOverlay = null,
+            )
+        }
+        viewModelScope.launch {
+            val geo = navigationRepository.reverseGeocode(point).getOrNull()
+            overlayState.update { cur ->
+                val active = cur.droppedPin ?: return@update cur
+                if (active.point != point) return@update cur
+                cur.copy(
+                    droppedPin = active.copy(
+                        label = geo?.label,
+                        address = geo?.address,
+                        isResolving = false,
+                    ),
+                )
+            }
+        }
+    }
+
     private suspend fun launchNavigation(destination: Destination, appOverride: NavApp?) {
         val targetApp = appOverride ?: uiState.value.preferredNavApp
         if (targetApp == NavApp.BUILT_IN) {
             val result = navigationRepository.startRoute(destination)
             result.onSuccess {
-                overlayState.update { it.copy(activeDockOverlay = null) }
+                overlayState.update {
+                    it.copy(
+                        activeDockOverlay = null,
+                        droppedPin = null,
+                        mapCameraMode = preferredFollowMode,
+                    )
+                }
             }.onFailure { err ->
                 val msg = err.message
                 if (msg.isNullOrBlank()) showBanner(R.string.banner_route_failed) else showBanner(msg)
@@ -688,7 +779,7 @@ class DashboardViewModel @Inject constructor(
             when (val handoff = navigationHandoff.launch(destination, targetApp)) {
                 is HandoffResult.Launched -> {
                     destinationRepository.recordRecent(destination)
-                    overlayState.update { it.copy(activeDockOverlay = null) }
+                    overlayState.update { it.copy(activeDockOverlay = null, droppedPin = null) }
                 }
                 is HandoffResult.AppNotInstalled -> showBanner(R.string.banner_nav_app_not_installed, targetApp)
                 is HandoffResult.Failed -> showBanner(handoff.message)

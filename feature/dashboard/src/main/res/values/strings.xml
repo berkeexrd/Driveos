@@ -341,4 +341,29 @@
     <string name="banner_export_failed">Export failed: %1$s</string>
     <string name="banner_import_failed_reason">Import failed: %1$s</string>
     <string name="banner_app_launch_failed">Unable to launch %1$s</string>
+
+    <!-- Interactive Map Controls & Dropped Pin -->
+    <string name="map_zoom_in_desc">Zoom in</string>
+    <string name="map_zoom_out_desc">Zoom out</string>
+    <string name="map_recenter_desc">Recenter on my location</string>
+    <string name="map_recenter_label">Recenter</string>
+    <string name="map_overview_desc">Route overview</string>
+    <string name="map_toggle_3d_desc">Toggle 2D / 3D map view</string>
+    <string name="map_mode_3d">3D</string>
+    <string name="map_mode_2d">2D</string>
+    <string name="map_toggle_theme_desc">Switch day or night theme</string>
+    <string name="map_dropped_pin_title">Selected location</string>
+    <string name="map_dropped_pin_resolving">Finding address…</string>
+    <string name="map_dropped_pin_navigate">Go</string>
+    <string name="map_dropped_pin_save">Save</string>
+    <string name="map_long_press_hint">Tip: Long-press anywhere on the map to drop a pin and navigate there.</string>
+    <string name="dashboard_dock_more">More</string>
+    <string name="nav_end_route">End</string>
+
+    <!-- Quick POI Categories -->
+    <string name="poi_fuel">Fuel</string>
+    <string name="poi_charging">EV Charge</string>
+    <string name="poi_parking">Parking</string>
+    <string name="poi_hospital">Hospital</string>
+    <string name="poi_coffee">Coffee</string>
 </resources>

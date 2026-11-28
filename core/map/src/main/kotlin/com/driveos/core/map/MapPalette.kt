@@ -5,14 +5,16 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * Map color tokens (ADR-009). Kept local to :core:map so the map does not depend on :core:designsystem.
- * Night values are the exact PRODUCT_SPEC map tokens; day values are DriveOS-chosen light equivalents.
+ * Provides crisp dark automotive cartography and daylight equivalents with road casings for depth.
  */
 @Immutable
 internal data class MapPalette(
     val background: Color,
     val building: Color,
     val minorRoad: Color,
+    val midRoad: Color,
     val majorRoad: Color,
+    val roadCasing: Color,
     val water: Color,
     val park: Color,
     val label: Color,
@@ -22,25 +24,29 @@ internal data class MapPalette(
 ) {
     companion object {
         val Night = MapPalette(
-            background = Color(0xFF0C0F13),
-            building = Color(0xFF12161B),
-            minorRoad = Color(0xFF1A1F26),
-            majorRoad = Color(0xFF232933),
-            water = Color(0xFF0A1420),
-            park = Color(0xFF0F1814),
-            label = Color(0xFF8E97A3),
+            background = Color(0xFF0E141D),
+            building = Color(0xFF18212E),
+            minorRoad = Color(0xFF232F40),
+            midRoad = Color(0xFF33445C),
+            majorRoad = Color(0xFF4C6B96),
+            roadCasing = Color(0xFF101824),
+            water = Color(0xFF0A223D),
+            park = Color(0xFF122B20),
+            label = Color(0xFF9EB0C5),
             routeCasing = Color(0xFF0F2A66),
             chevron = Color(0xFFFFFFFF),
-            chevronOutline = Color(0x990C0F13),
+            chevronOutline = Color(0xCC0C0F13),
         )
 
         val Day = MapPalette(
-            background = Color(0xFFE3E8F0),
-            building = Color(0xFFCED6E2),
+            background = Color(0xFFEDF1F6),
+            building = Color(0xFFD5DFEC),
             minorRoad = Color(0xFFFFFFFF),
-            majorRoad = Color(0xFFF3CF82),
-            water = Color(0xFFA2C5E8),
-            park = Color(0xFFBEDDC2),
+            midRoad = Color(0xFFFFFFFF),
+            majorRoad = Color(0xFFF6C66A),
+            roadCasing = Color(0xFFCBD5E1),
+            water = Color(0xFF9AC7EC),
+            park = Color(0xFFC2E3C5),
             label = Color(0xFF475569),
             routeCasing = Color(0xFF0F2A66),
             chevron = Color(0xFFFFFFFF),

@@ -56,6 +56,10 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
+import com.driveos.core.map.MapCameraCommand
+import com.driveos.core.map.MapCameraMode
+import com.driveos.core.model.GeoPoint
+
 /** Resource-backed or dynamic user-facing UI text resolved in Compose with the active locale. */
 @Immutable
 sealed interface UiText {
@@ -77,7 +81,16 @@ data class LauncherAppItem(
     val icon: ImageBitmap? = null,
 )
 
-/** Transient UI state for navigation search, overlays, projection, and customization editor. */
+/** A user long-press pin dropped directly on the map canvas. */
+@Immutable
+data class DroppedPinState(
+    val point: GeoPoint,
+    val label: String? = null,
+    val address: String? = null,
+    val isResolving: Boolean = false,
+)
+
+/** Transient UI state for navigation search, overlays, interactive map camera, projection, and customization editor. */
 @Immutable
 data class DashboardOverlayState(
     val activeDockOverlay: DockDestination? = null,
@@ -91,6 +104,9 @@ data class DashboardOverlayState(
     val installedNavApps: List<NavApp> = listOf(NavApp.BUILT_IN),
     val availableObdDevices: List<ObdDevice> = emptyList(),
     val bannerMessage: UiText? = null,
+    val mapCameraMode: MapCameraMode = MapCameraMode.FOLLOW_3D,
+    val mapCameraCommand: MapCameraCommand? = null,
+    val droppedPin: DroppedPinState? = null,
 )
 
 /**
@@ -212,10 +228,22 @@ sealed interface DashboardEvent {
     data object OpenSearch : DashboardEvent
     data class UpdateSearchQuery(val query: String) : DashboardEvent
     data object SubmitSearch : DashboardEvent
+    data class SearchCategory(val query: String) : DashboardEvent
     data class NavigateToDestination(val destination: Destination, val appOverride: NavApp? = null) : DashboardEvent
     data object StopNavigation : DashboardEvent
     data class SaveDestination(val destination: Destination) : DashboardEvent
     data class RemoveDestination(val destinationId: String) : DashboardEvent
+
+    // Interactive Map & Quick Controls
+    data object MapUserGesture : DashboardEvent
+    data object MapRecenter : DashboardEvent
+    data object MapZoomIn : DashboardEvent
+    data object MapZoomOut : DashboardEvent
+    data object MapToggleOverview : DashboardEvent
+    data object MapToggle3D : DashboardEvent
+    data class MapLongPress(val point: GeoPoint) : DashboardEvent
+    data object ClearDroppedPin : DashboardEvent
+    data object ToggleDayNight : DashboardEvent
 
     // Media
     data class SendMediaCommand(val command: MediaCommand) : DashboardEvent

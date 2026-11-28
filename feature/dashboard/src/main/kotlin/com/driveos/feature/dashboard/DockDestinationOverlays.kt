@@ -117,20 +117,55 @@ internal fun DockOverlayContainer(
 ) {
     val c = DriveTheme.colors
     val title = destination.localizedLabel()
+    val isPortrait = layoutInfo.composition == com.driveos.core.adaptive.LayoutComposition.PORTRAIT
+    val isSideSheet = !isPortrait && layoutInfo.widthDp >= 760f && destination != DockDestination.CAMERA
+
+    val containerAlignment = when {
+        isPortrait -> Alignment.BottomCenter
+        isSideSheet -> Alignment.CenterStart
+        else -> Alignment.Center
+    }
+    val sheetModifier = when {
+        destination == DockDestination.CAMERA -> Modifier
+            .fillMaxSize()
+            .widthIn(max = 980.dp)
+        isPortrait -> Modifier
+            .fillMaxWidth()
+            .heightIn(max = (layoutInfo.heightDp * 0.78f).coerceAtLeast(360f).dp)
+        isSideSheet -> {
+            val maxW = when (destination) {
+                DockDestination.NAVIGATION, DockDestination.MEDIA, DockDestination.PHONE -> 520.dp
+                else -> 660.dp
+            }
+            Modifier
+                .fillMaxSize()
+                .widthIn(max = maxW)
+        }
+        else -> Modifier
+            .fillMaxSize()
+            .widthIn(max = 920.dp)
+    }
+
     Box(
         modifier = modifier,
-        contentAlignment = Alignment.Center,
+        contentAlignment = containerAlignment,
     ) {
-        GlassPanel(
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 980.dp),
-        ) {
+        GlassPanel(modifier = sheetModifier) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(20.dp),
+                    .padding(horizontal = if (isPortrait) 16.dp else 20.dp, vertical = if (isPortrait) 14.dp else 18.dp),
             ) {
+                if (isPortrait) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 10.dp)
+                            .size(width = 40.dp, height = 4.dp)
+                            .clip(CircleShape)
+                            .background(c.textMuted.copy(alpha = 0.45f)),
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -140,7 +175,7 @@ internal fun DockOverlayContainer(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        DriveIcon(destination.glyph(), contentDescription = null, tint = c.accent, size = 28.dp)
+                        DriveIcon(destination.glyph(), contentDescription = null, tint = c.accent, size = 26.dp)
                         Text(title, style = DriveTheme.typography.title, color = c.textPrimary)
                     }
                     DriveIconButton(
@@ -148,9 +183,10 @@ internal fun DockOverlayContainer(
                         contentDescription = stringResource(R.string.dock_close_desc, title),
                         onClick = { onEvent(DashboardEvent.CloseOverlay) },
                         filled = true,
+                        size = if (isPortrait) 46.dp else DriveTheme.dimens.minTouchTarget,
                     )
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
                 HairlineDivider()
                 Spacer(Modifier.height(12.dp))
 
@@ -249,7 +285,7 @@ private fun NavigationOverlayContent(
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
@@ -274,6 +310,58 @@ private fun NavigationOverlayContent(
                     onClick = { onEvent(DashboardEvent.SubmitSearch) },
                 )
             }
+        }
+
+        // 1-Tap Quick POI Categories (works even while driving — no typing required!)
+        val fuelLabel = stringResource(R.string.poi_fuel)
+        val chargeLabel = stringResource(R.string.poi_charging)
+        val parkLabel = stringResource(R.string.poi_parking)
+        val hospitalLabel = stringResource(R.string.poi_hospital)
+        val coffeeLabel = stringResource(R.string.poi_coffee)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(
+                Triple(DriveGlyph.FUEL, fuelLabel, "fuel"),
+                Triple(DriveGlyph.CHARGER, chargeLabel, "charging station"),
+                Triple(DriveGlyph.PARKING, parkLabel, "parking"),
+                Triple(DriveGlyph.HOSPITAL, hospitalLabel, "hospital"),
+                Triple(DriveGlyph.COFFEE, coffeeLabel, "cafe"),
+            ).forEach { (glyph, label, query) ->
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.activePill)
+                        .driveFocusable(CircleShape, onClick = { onEvent(DashboardEvent.SearchCategory(query)) })
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DriveIcon(glyph, contentDescription = null, tint = c.accent, size = 18.dp)
+                    Text(label, style = DriveTheme.typography.label, color = c.textPrimary, maxLines = 1)
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(c.activePill.copy(alpha = c.activePill.alpha * 0.55f))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DriveIcon(DriveGlyph.LOCATION, contentDescription = null, tint = c.accent, size = 18.dp)
+            Text(
+                stringResource(R.string.map_long_press_hint),
+                style = DriveTheme.typography.labelSmall,
+                color = c.textSecondary,
+                maxLines = 2,
+            )
         }
 
         uiState.overlay.searchError?.let { err ->

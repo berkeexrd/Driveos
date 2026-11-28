@@ -437,6 +437,51 @@ class DashboardViewModelTest {
     }
 
     @Test
+    fun interactiveMapControls_cameraModesDroppedPinAndCategorySearch() = runTest(testDispatcher) {
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect {}
+        }
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapCameraMode).isEqualTo(com.driveos.core.map.MapCameraMode.FOLLOW_3D)
+
+        vm.onEvent(DashboardEvent.MapUserGesture)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapCameraMode).isEqualTo(com.driveos.core.map.MapCameraMode.FREE)
+
+        vm.onEvent(DashboardEvent.MapZoomIn)
+        vm.onEvent(DashboardEvent.MapZoomOut)
+        vm.onEvent(DashboardEvent.MapRecenter)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapCameraMode).isEqualTo(com.driveos.core.map.MapCameraMode.FOLLOW_3D)
+        assertThat(vm.uiState.value.overlay.mapCameraCommand?.action).isEqualTo(com.driveos.core.map.MapCameraAction.Recenter)
+
+        vm.onEvent(DashboardEvent.MapToggle3D)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapCameraMode).isEqualTo(com.driveos.core.map.MapCameraMode.FOLLOW_2D)
+
+        vm.onEvent(DashboardEvent.MapToggleOverview)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapCameraMode).isEqualTo(com.driveos.core.map.MapCameraMode.OVERVIEW)
+
+        val pinPoint = GeoPoint(41.025, 28.975)
+        vm.onEvent(DashboardEvent.MapLongPress(pinPoint))
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.droppedPin?.point).isEqualTo(pinPoint)
+        assertThat(vm.uiState.value.overlay.mapCameraMode).isEqualTo(com.driveos.core.map.MapCameraMode.FREE)
+
+        vm.onEvent(DashboardEvent.ClearDroppedPin)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.droppedPin).isNull()
+
+        vm.onEvent(DashboardEvent.SearchCategory("fuel"))
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.activeDockOverlay).isEqualTo(DockDestination.NAVIGATION)
+        assertThat(vm.uiState.value.overlay.searchQuery).isEqualTo("fuel")
+
+        collector.cancel()
+    }
+
+    @Test
     fun formatters_handleMetricAndImperialUnits() {
         assertThat(DashboardFormatters.formatSpeed(100f, SpeedUnit.KPH)).isEqualTo("100")
         assertThat(DashboardFormatters.formatSpeed(100f, SpeedUnit.MPH)).isEqualTo("62")

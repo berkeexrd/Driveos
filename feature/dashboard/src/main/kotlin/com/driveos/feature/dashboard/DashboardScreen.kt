@@ -67,6 +67,7 @@ import com.driveos.core.designsystem.component.SpeedReadout
 import com.driveos.core.designsystem.component.StatusPill
 import com.driveos.core.designsystem.component.ThermalFooter
 import com.driveos.core.designsystem.component.VehicleChevron
+import com.driveos.core.designsystem.component.glyph
 import com.driveos.core.designsystem.component.zoneWidth
 import com.driveos.core.designsystem.focus.driveFocusable
 import com.driveos.core.designsystem.glass.GlassBackdropState
@@ -75,10 +76,14 @@ import com.driveos.core.designsystem.glass.LocalGlassBackdrop
 import com.driveos.core.designsystem.glass.glassBackdropSource
 import com.driveos.core.designsystem.glass.glassSurface
 import com.driveos.core.designsystem.icon.DriveGlyph
+import com.driveos.core.designsystem.icon.glyph
 import com.driveos.core.designsystem.theme.DriveTheme
 import com.driveos.core.map.DriveMap
 import com.driveos.core.map.DriveMapState
+import com.driveos.core.map.MapCameraMode
+import com.driveos.core.map.MapSafeMargins
 import com.driveos.core.model.DashboardWidget
+import com.driveos.core.model.Destination
 import com.driveos.core.model.DestinationKind
 import com.driveos.core.model.DockDestination
 import com.driveos.core.model.ExternalWidgetCard
@@ -89,6 +94,8 @@ import com.driveos.core.model.NotificationPriority
 import com.driveos.core.model.ObdConnectionState
 import com.driveos.core.model.VoiceAssistantState
 import com.driveos.core.model.WidgetArrangement
+import java.util.Locale
+import java.util.UUID
 
 /**
  * Stateless adaptive dashboard supporting all 5 layout modes (Compact Landscape, Standard Landscape,
@@ -120,18 +127,28 @@ fun DashboardScreen(
         CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
             AdaptiveTransitionContainer {
                 val lookaheadScope = this
+                val safeMargins = when {
+                    layoutInfo.hingeSplit || layoutInfo.composition == LayoutComposition.PORTRAIT ->
+                        MapSafeMargins(leftFraction = 0.08f, topFraction = 0.18f, rightFraction = 0.16f, bottomFraction = 0.36f)
+                    layoutInfo.composition == LayoutComposition.COMPACT ->
+                        MapSafeMargins(leftFraction = 0.34f, topFraction = 0.10f, rightFraction = 0.12f, bottomFraction = 0.22f)
+                    layoutInfo.composition == LayoutComposition.ULTRA_WIDE ->
+                        MapSafeMargins(leftFraction = 0.24f, topFraction = 0.14f, rightFraction = 0.24f, bottomFraction = 0.20f)
+                    else ->
+                        MapSafeMargins(leftFraction = 0.30f, topFraction = 0.14f, rightFraction = 0.10f, bottomFraction = 0.18f)
+                }
                 val (anchorX, anchorY) = when {
                     layoutInfo.hingeSplit || layoutInfo.composition == LayoutComposition.PORTRAIT -> {
                         val effectiveMapShare = if (layoutInfo.mode == com.driveos.core.model.LayoutMode.SQUARE_FALLBACK && layoutInfo.heightDp <= 760f) {
-                            0.40f
+                            0.44f
                         } else {
-                            layoutInfo.mapFraction.coerceIn(0.45f, 0.56f)
+                            0.62f
                         }
-                        0.50f to (effectiveMapShare * 0.72f).coerceIn(0.24f, 0.40f)
+                        0.50f to (effectiveMapShare * 0.68f).coerceIn(0.28f, 0.44f)
                     }
-                    layoutInfo.composition == LayoutComposition.COMPACT -> 0.62f to 0.64f
-                    layoutInfo.composition == LayoutComposition.ULTRA_WIDE -> 0.50f to 0.66f
-                    else -> 0.57f to 0.66f
+                    layoutInfo.composition == LayoutComposition.COMPACT -> 0.60f to 0.62f
+                    layoutInfo.composition == LayoutComposition.ULTRA_WIDE -> 0.50f to 0.65f
+                    else -> 0.57f to 0.64f
                 }
                 val mapState = remember(
                     uiState.vehicle,
@@ -142,17 +159,26 @@ fun DashboardScreen(
                     useLiteMapRenderer,
                     anchorX,
                     anchorY,
+                    uiState.overlay.mapCameraMode,
+                    uiState.overlay.mapCameraCommand,
+                    uiState.overlay.droppedPin?.point,
+                    safeMargins,
                 ) {
                     DriveMapState(
                         vehicle = uiState.vehicle,
                         route = (uiState.navigation as? NavigationState.Active)?.route,
                         accentArgb = uiState.theme.accentArgb,
                         isNight = uiState.isNight,
-                        followVehicle = true,
+                        followVehicle = uiState.overlay.mapCameraMode == MapCameraMode.FOLLOW_3D ||
+                            uiState.overlay.mapCameraMode == MapCameraMode.FOLLOW_2D,
                         maxFps = uiState.performancePolicy.mapMaxFps,
                         useLiteRenderer = useLiteMapRenderer,
                         anchorXFraction = anchorX,
                         anchorYFraction = anchorY,
+                        cameraMode = uiState.overlay.mapCameraMode,
+                        cameraCommand = uiState.overlay.mapCameraCommand,
+                        droppedPin = uiState.overlay.droppedPin?.point,
+                        safeMargins = safeMargins,
                     )
                 }
 
@@ -178,14 +204,17 @@ fun DashboardScreen(
                             state = mapState,
                             modifier = Modifier.fillMaxSize(),
                             composeCanvasModifier = Modifier.glassBackdropSource(backdrop, glassStyle),
+                            onUserGesture = { onEvent(DashboardEvent.MapUserGesture) },
+                            onMapLongClick = { point -> onEvent(DashboardEvent.MapLongPress(point)) },
                         )
                     }
 
                     val arrangement = uiState.arrangementFor(layoutInfo.mode)
-                    val margin = if (layoutInfo.composition == LayoutComposition.COMPACT) {
-                        DriveTheme.dimens.compactOuterMargin
-                    } else {
-                        DriveTheme.dimens.outerMargin
+                    val isPhonePortrait = layoutInfo.composition == LayoutComposition.PORTRAIT && layoutInfo.widthDp < 580f
+                    val margin = when {
+                        isPhonePortrait -> 14.dp
+                        layoutInfo.composition == LayoutComposition.COMPACT -> DriveTheme.dimens.compactOuterMargin
+                        else -> DriveTheme.dimens.outerMargin
                     }
                     val pad = layoutInfo.safeInsets.contentPadding(margin)
 
@@ -251,17 +280,30 @@ fun DashboardScreen(
                             }
                         }
 
+                        // Dropped Pin floating action sheet (long-press anywhere on the map).
+                        val droppedPin = uiState.overlay.droppedPin
+                        if (droppedPin != null && uiState.overlay.activeDockOverlay == null) {
+                            DroppedPinCard(
+                                pin = droppedPin,
+                                onEvent = onEvent,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = if (isPhonePortrait) 210.dp else DriveTheme.dimens.dockTarget + 18.dp)
+                                    .widthIn(max = 460.dp),
+                            )
+                        }
+
                         // Overspeed visual alert banner (essential widget).
                         if (uiState.overspeedAlert.isOverspeed) {
                             OverspeedAlertBanner(
                                 uiState = uiState,
                                 modifier = Modifier
                                     .align(Alignment.TopCenter)
-                                    .padding(top = 56.dp),
+                                    .padding(top = if (isPhonePortrait) 78.dp else 56.dp),
                             )
                         }
 
-                        // Dock destination overlay modal (Navigation, Media, Phone, Vehicle, Camera, Apps, Settings).
+                        // Dock destination overlay modal (floating side-sheet on landscape, bottom-sheet on portrait).
                         val activeOverlay = uiState.overlay.activeDockOverlay
                         if (activeOverlay != null) {
                             DockOverlayContainer(
@@ -276,7 +318,7 @@ fun DashboardScreen(
                                 onRequestImportProfiles = onRequestImportProfiles,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(bottom = DriveTheme.dimens.dockTarget + 20.dp),
+                                    .padding(bottom = if (isPhonePortrait) 74.dp else DriveTheme.dimens.dockTarget + 16.dp),
                             )
                         }
 
@@ -296,7 +338,7 @@ fun DashboardScreen(
                                 onEvent = onEvent,
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
-                                    .padding(bottom = DriveTheme.dimens.dockTarget + 20.dp)
+                                    .padding(bottom = if (isPhonePortrait) 78.dp else DriveTheme.dimens.dockTarget + 20.dp)
                                     .widthIn(max = 560.dp),
                             )
                         }
@@ -334,6 +376,7 @@ private fun CompactLandscapeLayout(
             DashboardInfoPanel(
                 uiState = uiState,
                 compact = true,
+                onEvent = onEvent,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .widthIn(min = 240.dp, max = 300.dp)
@@ -352,6 +395,18 @@ private fun CompactLandscapeLayout(
                         .adaptiveAnimateBounds(lookaheadScope),
                 )
             }
+        }
+
+        if (!isTiny) {
+            MapControlStack(
+                uiState = uiState,
+                onEvent = onEvent,
+                compact = true,
+                showThemeToggle = false,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(top = 24.dp, bottom = 52.dp),
+            )
         }
 
         key("dock") {
@@ -385,6 +440,7 @@ private fun StandardLandscapeLayout(
             DashboardInfoPanel(
                 uiState = uiState,
                 compact = layoutInfo.heightDp < 680f,
+                onEvent = onEvent,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .width(d.infoPanelWidth)
@@ -429,6 +485,17 @@ private fun StandardLandscapeLayout(
                 )
             }
         }
+
+        // Floating interactive map controls on right edge between top chips and bottom mini-player
+        MapControlStack(
+            uiState = uiState,
+            onEvent = onEvent,
+            compact = layoutInfo.heightDp < 740f,
+            showThemeToggle = layoutInfo.heightDp >= 740f,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(top = 12.dp, bottom = 36.dp),
+        )
 
         // Bottom-right mini media player (cleanly separated from bottom-center dock)
         if (arrangement.isVisible(DashboardWidget.MEDIA_PLAYER)) {
@@ -494,6 +561,7 @@ private fun UltraWideDashboardLayout(
                 DashboardInfoPanel(
                     uiState = uiState,
                     compact = layoutInfo.heightDp < 600f,
+                    onEvent = onEvent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .adaptiveAnimateBounds(lookaheadScope),
@@ -501,7 +569,7 @@ private fun UltraWideDashboardLayout(
             }
         }
 
-        // Zone 2 (Center): Open map view + top bar + centered dock (<= 720dp)
+        // Zone 2 (Center): Open map view + top bar + interactive map controls + centered dock (<= 720dp)
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -533,6 +601,16 @@ private fun UltraWideDashboardLayout(
                     )
                 }
             }
+
+            MapControlStack(
+                uiState = uiState,
+                onEvent = onEvent,
+                compact = true,
+                showThemeToggle = true,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(bottom = 32.dp),
+            )
 
             key("dock") {
                 AdaptiveDock(
@@ -635,7 +713,7 @@ private fun BookTwoPaneLayout(
     val hingeGap = (hinge.hingeEndDp - hinge.hingeStartDp).coerceAtLeast(16f).dp
 
     Row(Modifier.fillMaxSize().semantics { testTag = "layout_book_two_pane" }) {
-        // Start pane: map + status pill
+        // Start pane: map + status pill + map controls
         Box(Modifier.width(startPaneWidth).fillMaxHeight()) {
             if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
                 StatusPill(
@@ -644,6 +722,13 @@ private fun BookTwoPaneLayout(
                     modifier = Modifier.align(Alignment.TopStart),
                 )
             }
+            MapControlStack(
+                uiState = uiState,
+                onEvent = onEvent,
+                compact = true,
+                showThemeToggle = false,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
         }
         Spacer(Modifier.width(hingeGap))
         // End pane: info panel stacked over media + centered dock
@@ -658,6 +743,7 @@ private fun BookTwoPaneLayout(
                 DashboardInfoPanel(
                     uiState = uiState,
                     compact = true,
+                    onEvent = onEvent,
                     modifier = Modifier.fillMaxWidth().adaptiveAnimateBounds(lookaheadScope),
                 )
                 if (arrangement.isVisible(DashboardWidget.MEDIA_PLAYER)) {
@@ -683,7 +769,8 @@ private fun BookTwoPaneLayout(
 }
 
 /**
- * Portrait (~58% top map, clamped 55–60%) + Square-Portrait (50% map) + Tabletop Hinge-Split (map above hinge).
+ * Portrait (open ~62% top map with CarPlay/Tesla top guidance banner + right-edge floating map controls,
+ * slim bottom driving strip + media + zero-clip symmetrical dock) + Square-Portrait + Tabletop Hinge-Split.
  */
 @Composable
 private fun PortraitDashboardLayout(
@@ -694,10 +781,13 @@ private fun PortraitDashboardLayout(
     onEvent: (DashboardEvent) -> Unit,
 ) {
     val isShortSquare = layoutInfo.mode == com.driveos.core.model.LayoutMode.SQUARE_FALLBACK && layoutInfo.heightDp <= 760f
+    val isPhoneWidth = layoutInfo.widthDp < 580f
+    val activeNav = uiState.navigation as? NavigationState.Active
+    val showTopNavBanner = activeNav != null && !isShortSquare
     val hingeGap = if (layoutInfo.hingeSplit && layoutInfo.hinge != null) {
         (layoutInfo.hinge!!.hingeEndDp - layoutInfo.hinge!!.hingeStartDp).coerceAtLeast(12f).dp
     } else {
-        10.dp
+        8.dp
     }
 
     Column(
@@ -711,7 +801,7 @@ private fun PortraitDashboardLayout(
                 }
             },
     ) {
-        // Top Map Zone (takes all remaining vertical height cleanly above the bottom sheet)
+        // Top Map Zone (~62–66% of phone screen!)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -719,66 +809,116 @@ private fun PortraitDashboardLayout(
         ) {
             Column(
                 modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (arrangement.isVisible(DashboardWidget.SEARCH_BAR)) {
-                        key("search_bar") {
-                            SearchTrigger(
-                                onClick = { onEvent(DashboardEvent.OpenSearch) },
-                                label = if (layoutInfo.widthDp < 480f) {
-                                    stringResource(R.string.dashboard_search_short)
-                                } else {
-                                    stringResource(R.string.dashboard_where_to)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .adaptiveAnimateBounds(lookaheadScope),
+                if (showTopNavBanner && activeNav != null) {
+                    // Prominent CarPlay/Tesla Turn-by-Turn Top Guidance Card
+                    ActiveNavTopBanner(
+                        activeNav = activeNav,
+                        speedUnit = uiState.units.speed,
+                        onOpenSearch = { onEvent(DashboardEvent.OpenSearch) },
+                        onStop = { onEvent(DashboardEvent.StopNavigation) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            key("status_pill") {
+                                StatusPill(
+                                    clock = uiState.clockText,
+                                    temperature = uiState.outsideTempText,
+                                    modifier = Modifier.adaptiveAnimateBounds(lookaheadScope),
+                                )
+                            }
+                            DriveIconButton(
+                                glyph = DriveGlyph.MIC,
+                                contentDescription = stringResource(R.string.voice_trigger_desc),
+                                onClick = { onEvent(DashboardEvent.TriggerVoice) },
+                                filled = uiState.voiceState is VoiceAssistantState.Listening,
+                                size = 46.dp,
+                                modifier = Modifier.glassSurface(CircleShape),
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
-                        DriveIconButton(
-                            glyph = DriveGlyph.MIC,
-                            contentDescription = stringResource(R.string.voice_trigger_desc),
-                            onClick = { onEvent(DashboardEvent.TriggerVoice) },
-                            filled = uiState.voiceState is VoiceAssistantState.Listening,
-                            size = DriveTheme.dimens.minTouchTarget,
-                            modifier = Modifier.glassSurface(CircleShape),
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (arrangement.isVisible(DashboardWidget.SEARCH_BAR)) {
+                            key("search_bar") {
+                                SearchTrigger(
+                                    onClick = { onEvent(DashboardEvent.OpenSearch) },
+                                    label = if (isPhoneWidth) {
+                                        stringResource(R.string.dashboard_where_to)
+                                    } else {
+                                        stringResource(R.string.dashboard_where_to)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .adaptiveAnimateBounds(lookaheadScope),
+                                )
+                            }
+                            DriveIconButton(
+                                glyph = DriveGlyph.MIC,
+                                contentDescription = stringResource(R.string.voice_trigger_desc),
+                                onClick = { onEvent(DashboardEvent.TriggerVoice) },
+                                filled = uiState.voiceState is VoiceAssistantState.Listening,
+                                size = if (isPhoneWidth) 52.dp else DriveTheme.dimens.minTouchTarget,
+                                modifier = Modifier.glassSurface(CircleShape),
+                            )
+                        }
+                        if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
+                            key("status_pill") {
+                                StatusPill(
+                                    clock = uiState.clockText,
+                                    temperature = uiState.outsideTempText,
+                                    modifier = Modifier.adaptiveAnimateBounds(lookaheadScope),
+                                )
+                            }
+                        }
+                    }
+                    if (!isShortSquare && arrangement.isVisible(DashboardWidget.QUICK_DESTINATIONS)) {
+                        QuickChipsRow(
+                            uiState = uiState,
+                            onEvent = onEvent,
+                            compact = isPhoneWidth,
+                            includePoiShortcuts = isPhoneWidth,
                         )
                     }
-                    if (arrangement.isVisible(DashboardWidget.STATUS_PILL)) {
-                        Spacer(Modifier.width(10.dp))
-                        key("status_pill") {
-                            StatusPill(
-                                clock = uiState.clockText,
-                                temperature = uiState.outsideTempText,
-                                modifier = Modifier.adaptiveAnimateBounds(lookaheadScope),
-                            )
-                        }
-                    }
-                }
-                if (arrangement.isVisible(DashboardWidget.QUICK_DESTINATIONS)) {
-                    QuickChipsRow(uiState = uiState, onEvent = onEvent)
                 }
             }
+
+            // Floating interactive map controls on right edge of the live map window
+            MapControlStack(
+                uiState = uiState,
+                onEvent = onEvent,
+                compact = true,
+                showThemeToggle = !isShortSquare,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(bottom = 8.dp),
+            )
         }
 
         Spacer(Modifier.height(hingeGap))
 
-        // Bottom Sheet Zone: natural height so Info Card + Mini Player + Dock never clip on any phone/square height
+        // Bottom Driving Zone: sleek compact telemetry + slim media + zero-clip dock
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             key("info_panel") {
                 DashboardInfoPanel(
                     uiState = uiState,
                     compact = true,
                     horizontalSummary = true,
+                    hideNextTurnInCard = showTopNavBanner,
+                    onEvent = onEvent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .adaptiveAnimateBounds(lookaheadScope),
@@ -790,6 +930,7 @@ private fun PortraitDashboardLayout(
                         uiState = uiState,
                         onEvent = onEvent,
                         showNextButton = layoutInfo.widthDp >= 520f,
+                        compact = isPhoneWidth,
                         modifier = Modifier
                             .fillMaxWidth()
                             .adaptiveAnimateBounds(lookaheadScope),
@@ -806,6 +947,7 @@ private fun PortraitDashboardLayout(
                     onSelect = { onEvent(DashboardEvent.SelectDock(it)) },
                     onLongPress = { onEvent(DashboardEvent.TriggerVoice) },
                     modifier = Modifier
+                        .then(if (isPhoneWidth) Modifier.fillMaxWidth() else Modifier)
                         .align(Alignment.CenterHorizontally)
                         .adaptiveAnimateBounds(lookaheadScope),
                 )
@@ -815,9 +957,8 @@ private fun PortraitDashboardLayout(
 }
 
 /**
- * Spec Left Info Panel: Speed (104sp / 72sp compact) + SpeedLimitSign, Gear row (P R N D),
- * hairline divider, next-turn arrow + distance (40sp) + street, hairline divider, ETA block (26sp),
- * and footer "Adaptive performance · 36°C" with accent dot.
+ * Cockpit Info Panel: Speed + SpeedLimitSign, Gear row (P R N D), next-turn guidance, ETA with 1-tap
+ * route overview/stop actions. Thermal footer is hidden during nominal operation and only shown on thermal warning.
  */
 @Composable
 internal fun DashboardInfoPanel(
@@ -825,6 +966,8 @@ internal fun DashboardInfoPanel(
     compact: Boolean,
     modifier: Modifier = Modifier,
     horizontalSummary: Boolean = false,
+    hideNextTurnInCard: Boolean = false,
+    onEvent: ((DashboardEvent) -> Unit)? = null,
 ) {
     val d = DriveTheme.dimens
     val c = DriveTheme.colors
@@ -845,7 +988,7 @@ internal fun DashboardInfoPanel(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         SpeedReadout(
                             speed = uiState.speedText,
@@ -855,14 +998,63 @@ internal fun DashboardInfoPanel(
                         )
                         SpeedLimitSign(
                             limit = uiState.displaySpeedLimit,
-                            size = 48.dp,
+                            size = 44.dp,
                             pulsing = uiState.overspeedAlert.isOverspeed,
                         )
                     }
-                    GearSelector(
-                        active = uiState.vehicle.gear,
-                        inferred = uiState.vehicle.gearInferred,
-                    )
+                    if (hideNextTurnInCard && activeNav != null) {
+                        // Sleek inline ETA + Arrival + active gear badge when turn banner is at top of map
+                        val (remDist, remUnit) = DashboardFormatters.formatRouteDistance(
+                            activeNav.remainingMeters,
+                            uiState.units.speed,
+                        )
+                        val arrivalText = DashboardFormatters.formatClock(
+                            activeNav.arrivalEpochMs,
+                            uiState.units.use24HourClock,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.dashboard_eta_min_short,
+                                        DashboardFormatters.formatEtaMinutes(activeNav.etaSeconds).toIntOrNull() ?: 1,
+                                    ),
+                                    style = DriveTheme.typography.eta,
+                                    color = c.accent,
+                                    maxLines = 1,
+                                )
+                                Text(
+                                    text = "$remDist $remUnit · $arrivalText",
+                                    style = DriveTheme.typography.labelSmall,
+                                    color = c.textSecondary,
+                                    maxLines = 1,
+                                )
+                            }
+                            if (uiState.vehicle.gear != com.driveos.core.model.Gear.UNKNOWN) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(width = 34.dp, height = 34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(c.activePill),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = uiState.vehicle.gear.name,
+                                        style = DriveTheme.typography.labelLarge,
+                                        color = if (uiState.vehicle.gearInferred) c.textPrimary else c.accent,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        GearSelector(
+                            active = uiState.vehicle.gear,
+                            inferred = uiState.vehicle.gearInferred,
+                        )
+                    }
                 }
             } else {
                 Row(
@@ -889,7 +1081,7 @@ internal fun DashboardInfoPanel(
                 )
             }
 
-            if (activeNav != null) {
+            if (activeNav != null && !hideNextTurnInCard) {
                 HairlineDivider()
                 val next = activeNav.nextManeuver
                 if (horizontalSummary) {
@@ -945,18 +1137,34 @@ internal fun DashboardInfoPanel(
                             activeNav.remainingMeters,
                             uiState.units.speed,
                         )
-                        EtaBlock(
-                            minutes = DashboardFormatters.formatEtaMinutes(activeNav.etaSeconds),
-                            distance = remDist,
-                            arrival = DashboardFormatters.formatClock(
-                                activeNav.arrivalEpochMs,
-                                uiState.units.use24HourClock,
-                            ),
-                            distanceUnit = remUnit,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            EtaBlock(
+                                minutes = DashboardFormatters.formatEtaMinutes(activeNav.etaSeconds),
+                                distance = remDist,
+                                arrival = DashboardFormatters.formatClock(
+                                    activeNav.arrivalEpochMs,
+                                    uiState.units.use24HourClock,
+                                ),
+                                distanceUnit = remUnit,
+                            )
+                            if (onEvent != null) {
+                                DriveIconButton(
+                                    glyph = DriveGlyph.CLOSE,
+                                    contentDescription = stringResource(R.string.nav_stop),
+                                    onClick = { onEvent(DashboardEvent.StopNavigation) },
+                                    filled = true,
+                                    tint = c.overspeed,
+                                    size = 44.dp,
+                                )
+                            }
+                        }
                     }
                 }
-            } else if (!compact) {
+            } else if (activeNav == null && !compact) {
                 HairlineDivider()
                 Text(
                     text = stringResource(R.string.dashboard_ready_to_navigate),
@@ -973,10 +1181,13 @@ internal fun DashboardInfoPanel(
                 )
             }
 
-            ThermalFooter(
-                text = uiState.localizedThermalFooterText(),
-                warning = uiState.isThermalWarning,
-            )
+            // Keep cockpit spotless during normal driving; only surface thermal indicator if device is actually warming.
+            if (uiState.isThermalWarning) {
+                ThermalFooter(
+                    text = uiState.localizedThermalFooterText(),
+                    warning = true,
+                )
+            }
         }
     }
 }
@@ -1024,6 +1235,8 @@ private fun QuickChipsRow(
     uiState: DashboardUiState,
     onEvent: (DashboardEvent) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    includePoiShortcuts: Boolean = false,
 ) {
     val homeEta = uiState.quickEtas
         .firstOrNull { it.destination.kind == DestinationKind.HOME }
@@ -1035,14 +1248,15 @@ private fun QuickChipsRow(
         ?.let { stringResource(R.string.dashboard_eta_min_short, it) }
 
     Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = if (includePoiShortcuts) modifier.horizontalScroll(rememberScrollState()) else modifier,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         QuickChip(
             glyph = DriveGlyph.HOME,
             label = stringResource(R.string.dashboard_home),
             eta = homeEta,
+            compact = compact,
             onClick = {
                 val dest = uiState.homeDestination
                 if (dest != null) {
@@ -1056,6 +1270,7 @@ private fun QuickChipsRow(
             glyph = DriveGlyph.WORK,
             label = stringResource(R.string.dashboard_work),
             eta = workEta,
+            compact = compact,
             onClick = {
                 val dest = uiState.workDestination
                 if (dest != null) {
@@ -1065,6 +1280,22 @@ private fun QuickChipsRow(
                 }
             },
         )
+        if (includePoiShortcuts) {
+            QuickChip(
+                glyph = DriveGlyph.FUEL,
+                label = stringResource(R.string.poi_fuel),
+                eta = null,
+                compact = true,
+                onClick = { onEvent(DashboardEvent.SearchCategory("fuel")) },
+            )
+            QuickChip(
+                glyph = DriveGlyph.PARKING,
+                label = stringResource(R.string.poi_parking),
+                eta = null,
+                compact = true,
+                onClick = { onEvent(DashboardEvent.SearchCategory("parking")) },
+            )
+        }
     }
 }
 
@@ -1074,6 +1305,7 @@ private fun DashboardMiniPlayer(
     onEvent: (DashboardEvent) -> Unit,
     modifier: Modifier = Modifier,
     showNextButton: Boolean = true,
+    compact: Boolean = false,
 ) {
     val track = uiState.media.track
     val title = track?.title ?: if (uiState.mediaAccess == com.driveos.core.model.MediaAccessState.NOT_GRANTED) {
@@ -1096,6 +1328,7 @@ private fun DashboardMiniPlayer(
             null
         },
         controlsEnabled = uiState.media.canPlayPause || track != null,
+        compact = compact,
         modifier = modifier,
     )
 }
@@ -1484,9 +1717,326 @@ private fun StatusToastBanner(
 }
 
 /**
- * Adaptive dock preserving >= 76dp touch targets across every resolution:
- * - Standard/Ultra-Wide: full 7 destinations centered.
- * - Narrow Portrait (< 580dp): horizontally scrollable glass dock so no target ever shrinks below 76dp.
+ * Floating vertical map control rail: Zoom +/-, 3D/2D perspective, Route Overview (when navigating),
+ * Recenter (accent-highlighted when panned free), and optional quick Day/Night theme switch.
+ */
+@Composable
+private fun MapControlStack(
+    uiState: DashboardUiState,
+    onEvent: (DashboardEvent) -> Unit,
+    compact: Boolean,
+    showThemeToggle: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    val btnSize = if (compact) 44.dp else 48.dp
+    val iconSize = if (compact) 20.dp else 22.dp
+    val cameraMode = uiState.overlay.mapCameraMode
+    val isNavigating = uiState.navigation is NavigationState.Active
+    val is3d = cameraMode == MapCameraMode.FOLLOW_3D
+    val isOverview = cameraMode == MapCameraMode.OVERVIEW
+    val isDetached = cameraMode == MapCameraMode.FREE || cameraMode == MapCameraMode.OVERVIEW
+
+    Column(
+        modifier = modifier.semantics { testTag = "map_control_stack" },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Grouped Zoom +/- glass capsule
+        Column(
+            modifier = Modifier
+                .glassSurface(RoundedCornerShape(18.dp))
+                .width(btnSize),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(btnSize)
+                    .driveFocusable(
+                        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                        onClick = { onEvent(DashboardEvent.MapZoomIn) },
+                        onClickLabel = stringResource(R.string.map_zoom_in_desc),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                DriveIcon(DriveGlyph.PLUS, contentDescription = stringResource(R.string.map_zoom_in_desc), tint = c.textPrimary, size = iconSize)
+            }
+            HairlineDivider(modifier = Modifier.padding(horizontal = 8.dp))
+            Box(
+                modifier = Modifier
+                    .size(btnSize)
+                    .driveFocusable(
+                        RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
+                        onClick = { onEvent(DashboardEvent.MapZoomOut) },
+                        onClickLabel = stringResource(R.string.map_zoom_out_desc),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                DriveIcon(DriveGlyph.MINUS, contentDescription = stringResource(R.string.map_zoom_out_desc), tint = c.textPrimary, size = iconSize)
+            }
+        }
+
+        // 3D / 2D perspective toggle
+        Box(
+            modifier = Modifier
+                .size(btnSize)
+                .glassSurface(CircleShape)
+                .background(if (is3d) c.accent.copy(alpha = 0.22f) else Color.Transparent, CircleShape)
+                .driveFocusable(
+                    CircleShape,
+                    onClick = { onEvent(DashboardEvent.MapToggle3D) },
+                    onClickLabel = stringResource(R.string.map_toggle_3d_desc),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = if (is3d) stringResource(R.string.map_mode_3d) else stringResource(R.string.map_mode_2d),
+                style = DriveTheme.typography.labelSmall,
+                color = if (is3d) c.accent else c.textPrimary,
+                maxLines = 1,
+            )
+        }
+
+        // Route Overview toggle (only when actively navigating)
+        if (isNavigating) {
+            Box(
+                modifier = Modifier
+                    .size(btnSize)
+                    .glassSurface(CircleShape)
+                    .background(if (isOverview) c.accent else Color.Transparent, CircleShape)
+                    .driveFocusable(
+                        CircleShape,
+                        onClick = { onEvent(DashboardEvent.MapToggleOverview) },
+                        onClickLabel = stringResource(R.string.map_overview_desc),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                DriveIcon(
+                    DriveGlyph.ROUTE_OVERVIEW,
+                    contentDescription = stringResource(R.string.map_overview_desc),
+                    tint = if (isOverview) c.onAccent else c.textPrimary,
+                    size = iconSize,
+                )
+            }
+        }
+
+        // Recenter on vehicle button (accent-filled highlight whenever user panned away)
+        Box(
+            modifier = Modifier
+                .size(btnSize)
+                .glassSurface(CircleShape)
+                .background(if (isDetached) c.accent else Color.Transparent, CircleShape)
+                .driveFocusable(
+                    CircleShape,
+                    onClick = { onEvent(DashboardEvent.MapRecenter) },
+                    onClickLabel = stringResource(R.string.map_recenter_desc),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            DriveIcon(
+                DriveGlyph.MY_LOCATION,
+                contentDescription = stringResource(R.string.map_recenter_desc),
+                tint = if (isDetached) c.onAccent else c.accent,
+                size = iconSize,
+            )
+        }
+
+        // Quick Day/Night theme switch
+        if (showThemeToggle) {
+            Box(
+                modifier = Modifier
+                    .size(btnSize)
+                    .glassSurface(CircleShape)
+                    .driveFocusable(
+                        CircleShape,
+                        onClick = { onEvent(DashboardEvent.ToggleDayNight) },
+                        onClickLabel = stringResource(R.string.map_toggle_theme_desc),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                DriveIcon(
+                    glyph = if (uiState.isNight) DriveGlyph.SUN else DriveGlyph.MOON,
+                    contentDescription = stringResource(R.string.map_toggle_theme_desc),
+                    tint = c.textSecondary,
+                    size = iconSize,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Prominent top turn-by-turn guidance card for Portrait phones/tablets: crisp maneuver icon badge,
+ * large distance, untruncated street name, quick search, and 1-tap Stop Route action.
+ */
+@Composable
+private fun ActiveNavTopBanner(
+    activeNav: NavigationState.Active,
+    speedUnit: com.driveos.core.model.SpeedUnit,
+    onOpenSearch: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    val next = activeNav.nextManeuver
+    val distMeters = activeNav.distanceToNextManeuverMeters ?: next?.distanceMeters ?: activeNav.remainingMeters
+    val (distVal, distUnit) = DashboardFormatters.formatShortDistance(distMeters, speedUnit)
+    val streetTitle = next?.streetName?.takeIf { it.isNotBlank() } ?: activeNav.destination.label
+
+    GlassPanel(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Glowing accent turn badge
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(c.accent),
+                contentAlignment = Alignment.Center,
+            ) {
+                DriveIcon(
+                    glyph = (next?.type ?: com.driveos.core.model.ManeuverType.STRAIGHT).glyph(),
+                    contentDescription = null,
+                    tint = c.onAccent,
+                    size = 32.dp,
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = distVal,
+                        style = DriveTheme.typography.eta,
+                        color = c.textPrimary,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = distUnit,
+                        style = DriveTheme.typography.label,
+                        color = c.accent,
+                        modifier = Modifier.padding(bottom = 2.dp),
+                    )
+                }
+                Text(
+                    text = streetTitle,
+                    style = DriveTheme.typography.labelLarge,
+                    color = c.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            DriveIconButton(
+                glyph = DriveGlyph.SEARCH,
+                contentDescription = stringResource(R.string.dashboard_where_to),
+                onClick = onOpenSearch,
+                filled = true,
+                size = 44.dp,
+            )
+            DriveIconButton(
+                glyph = DriveGlyph.CLOSE,
+                contentDescription = stringResource(R.string.nav_stop),
+                onClick = onStop,
+                filled = true,
+                tint = c.overspeed,
+                size = 44.dp,
+            )
+        }
+    }
+}
+
+/**
+ * Floating card shown when the user long-presses anywhere on the map to inspect a location & start a route.
+ */
+@Composable
+private fun DroppedPinCard(
+    pin: DroppedPinState,
+    onEvent: (DashboardEvent) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    val coordsLabel = remember(pin.point) {
+        String.format(Locale.US, "%.5f, %.5f", pin.point.lat, pin.point.lon)
+    }
+    val fallbackTitle = stringResource(R.string.map_dropped_pin_title)
+    val title = when {
+        pin.isResolving -> stringResource(R.string.map_dropped_pin_resolving)
+        !pin.label.isNullOrBlank() -> pin.label
+        else -> fallbackTitle
+    }
+    val subtitle = pin.address?.takeIf { it.isNotBlank() && it != title } ?: coordsLabel
+
+    GlassPanel(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF6B4A).copy(alpha = 0.2f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DriveIcon(DriveGlyph.LOCATION, contentDescription = null, tint = Color(0xFFFF6B4A), size = 22.dp)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(title, style = DriveTheme.typography.heading, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, style = DriveTheme.typography.labelSmall, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                DriveIconButton(
+                    glyph = DriveGlyph.CLOSE,
+                    contentDescription = stringResource(R.string.dashboard_dismiss),
+                    onClick = { onEvent(DashboardEvent.ClearDroppedPin) },
+                    size = 40.dp,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val targetDest = Destination(
+                    id = "pin-${UUID.randomUUID()}",
+                    label = pin.label?.takeIf { it.isNotBlank() } ?: fallbackTitle,
+                    point = pin.point,
+                    kind = DestinationKind.SEARCH,
+                )
+                DriveButton(
+                    text = stringResource(R.string.map_dropped_pin_navigate),
+                    glyph = DriveGlyph.NAVIGATION,
+                    style = DriveButtonStyle.PRIMARY,
+                    onClick = { onEvent(DashboardEvent.NavigateToDestination(targetDest)) },
+                    modifier = Modifier.weight(1f),
+                )
+                DriveButton(
+                    text = stringResource(R.string.map_dropped_pin_save),
+                    glyph = DriveGlyph.STAR,
+                    style = DriveButtonStyle.SECONDARY,
+                    onClick = {
+                        onEvent(DashboardEvent.SaveDestination(targetDest.copy(kind = DestinationKind.FAVORITE)))
+                        onEvent(DashboardEvent.ClearDroppedPin)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Adaptive dock preserving ergonomic targets and zero horizontal clipping across every screen size:
+ * - Standard / Ultra-Wide (>= 580dp): full 7 destinations centered (`>= 76dp` targets).
+ * - Phone Portrait (< 580dp): symmetrical full-width 5-slot glass dock (`Navigation`, `Media`, `Phone`, `Vehicle`, `More`)
+ *   with a sleek floating overflow drawer (`Camera`, `Apps`, `Settings`) — ZERO cut-off icons!
  * - Tiny window (ADR-005 T1, min side < 320dp): 4 primary destinations + overflow toggle.
  */
 @Composable
@@ -1515,6 +2065,21 @@ private fun AdaptiveDock(
             DockDestination.APPS,
         )
     }
+    val phonePrimary = remember {
+        listOf(
+            DockDestination.NAVIGATION,
+            DockDestination.MEDIA,
+            DockDestination.PHONE,
+            DockDestination.VEHICLE,
+        )
+    }
+    val phoneOverflow = remember {
+        listOf(
+            DockDestination.CAMERA,
+            DockDestination.APPS,
+            DockDestination.SETTINGS,
+        )
+    }
 
     val effectiveSelected = selected ?: DockDestination.NAVIGATION
 
@@ -1532,7 +2097,7 @@ private fun AdaptiveDock(
                 onLongPress = onLongPress,
             )
             DriveIconButton(
-                glyph = if (showOverflow) DriveGlyph.CHEVRON_LEFT else DriveGlyph.APPS,
+                glyph = if (showOverflow) DriveGlyph.CHEVRON_LEFT else DriveGlyph.MORE,
                 contentDescription = if (showOverflow) {
                     stringResource(R.string.dashboard_primary_dock)
                 } else {
@@ -1544,18 +2109,123 @@ private fun AdaptiveDock(
             )
         }
     } else if (availableWidthDp < 580f) {
-        Box(
-            modifier = modifier
-                .clip(DriveTheme.dimens.dockShape)
-                .horizontalScroll(rememberScrollState()),
-            contentAlignment = Alignment.Center,
+        val c = DriveTheme.colors
+        val d = DriveTheme.dimens
+        val overflowSelected = selected in phoneOverflow
+        val itemShape = RoundedCornerShape(d.dockRadius - 6.dp)
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Dock(
-                selected = effectiveSelected,
-                onSelect = onSelect,
-                showLabels = false,
-                onLongPress = onLongPress,
-            )
+            if (showOverflow) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .glassSurface(d.dockShape)
+                        .padding(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    phoneOverflow.forEach { dest ->
+                        val isActive = dest == selected
+                        val destLabel = dest.localizedLabel()
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(itemShape)
+                                .background(if (isActive) c.activePill else Color.Transparent)
+                                .driveFocusable(itemShape, onClick = {
+                                    showOverflow = false
+                                    onSelect(dest)
+                                })
+                                .padding(horizontal = 8.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            DriveIcon(dest.glyph(), contentDescription = null, tint = if (isActive) c.accent else c.textPrimary, size = 20.dp)
+                            Text(destLabel, style = DriveTheme.typography.labelSmall, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+
+            // Symmetrical 5-slot phone dock: 4 primary + More (zero clipping!)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .glassSurface(d.dockShape)
+                    .padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                phonePrimary.forEach { dest ->
+                    val isActive = dest == effectiveSelected && !overflowSelected
+                    val destLabel = dest.localizedLabel()
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(itemShape)
+                            .background(if (isActive) c.activePill else Color.Transparent)
+                            .driveFocusable(
+                                itemShape,
+                                onClickLabel = destLabel,
+                                onLongClick = onLongPress,
+                                onClick = {
+                                    showOverflow = false
+                                    onSelect(dest)
+                                },
+                            )
+                            .padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        DriveIcon(
+                            dest.glyph(),
+                            contentDescription = destLabel,
+                            tint = if (isActive) c.textPrimary else c.textSecondary,
+                            size = 24.dp,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 5.dp)
+                                .size(width = 16.dp, height = 3.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (isActive) c.accent else Color.Transparent),
+                        )
+                    }
+                }
+                // 5th slot: More (Camera, Apps, Settings)
+                val moreActive = showOverflow || overflowSelected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(itemShape)
+                        .background(if (moreActive) c.activePill else Color.Transparent)
+                        .driveFocusable(
+                            itemShape,
+                            onClickLabel = stringResource(R.string.dashboard_dock_more),
+                            onClick = { showOverflow = !showOverflow },
+                        )
+                        .padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    DriveIcon(
+                        if (showOverflow) DriveGlyph.CLOSE else DriveGlyph.MORE,
+                        contentDescription = stringResource(R.string.dashboard_dock_more),
+                        tint = if (moreActive) c.textPrimary else c.textSecondary,
+                        size = 24.dp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .size(width = 16.dp, height = 3.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (moreActive) c.accent else Color.Transparent),
+                    )
+                }
+            }
         }
     } else {
         Dock(

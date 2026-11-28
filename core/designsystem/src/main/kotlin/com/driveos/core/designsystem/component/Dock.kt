@@ -84,6 +84,8 @@ fun Dock(
     destinations: List<DockDestination> = DockDestination.entries,
     showLabels: Boolean = true,
     onLongPress: (() -> Unit)? = null,
+    itemMinHeight: androidx.compose.ui.unit.Dp = DriveTheme.dimens.dockTarget,
+    distributeEvenly: Boolean = false,
 ) {
     val c = DriveTheme.colors
     val d = DriveTheme.dimens
@@ -99,9 +101,15 @@ fun Dock(
         destinations.forEach { dest ->
             val isActive = dest == selected
             val destLabel = dest.localizedDockLabel()
-            Column(
+            val itemMod = if (distributeEvenly) {
                 Modifier
-                    .defaultMinSize(minWidth = d.dockTarget, minHeight = d.dockTarget)
+                    .weight(1f)
+                    .heightIn(min = itemMinHeight)
+            } else {
+                Modifier.defaultMinSize(minWidth = d.dockTarget, minHeight = itemMinHeight)
+            }
+            Column(
+                itemMod
                     .clip(itemShape)
                     .background(if (isActive) c.activePill else Color.Transparent)
                     .semantics { this.selected = isActive }
@@ -120,7 +128,7 @@ fun Dock(
                     dest.glyph(),
                     contentDescription = if (showLabels) null else destLabel,
                     tint = if (isActive) c.textPrimary else c.textSecondary,
-                    size = d.dockIconSize,
+                    size = if (distributeEvenly) 24.dp else d.dockIconSize,
                 )
                 if (showLabels) {
                     Text(

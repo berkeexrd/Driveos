@@ -14,9 +14,10 @@ enum class DriveGlyph {
     SEARCH, HOME, WORK, STAR, CLOCK, LOCATION,
     PLAY, PAUSE, NEXT, PREVIOUS, MIC,
     CHEVRON_LEFT, CHEVRON_RIGHT, CHEVRON_UP, CHEVRON_DOWN,
-    ARROW_UP, ARROW_DOWN, PLUS, CHECK, CLOSE, EDIT, DRAG_HANDLE,
+    ARROW_UP, ARROW_DOWN, PLUS, MINUS, CHECK, CLOSE, EDIT, DRAG_HANDLE, MORE,
     THERMAL, LOCK, BLUETOOTH, GAUGE, MESSAGE, USER, EYE, EYE_OFF, RESET, EXPORT, IMPORT,
     SUN, MOON, LAYOUT, WARNING, INFO, CALL_END, SPEAKER,
+    MY_LOCATION, ROUTE_OVERVIEW, COMPASS, FUEL, CHARGER, PARKING, HOSPITAL, COFFEE,
 
     // Maneuvers
     TURN_STRAIGHT, TURN_SLIGHT_LEFT, TURN_SLIGHT_RIGHT, TURN_LEFT, TURN_RIGHT, TURN_SHARP_LEFT, TURN_SHARP_RIGHT,
@@ -248,6 +249,50 @@ object DriveIcons {
                 m(4f, 9.5f); h(7.5f); l(12.5f, 5f); v(19f); l(7.5f, 14.5f); h(4f); z()
                 m(16f, 9f); c(17.3f, 10.6f, 17.3f, 13.4f, 16f, 15f)
                 m(18.5f, 6.5f); c(21f, 9.6f, 21f, 14.4f, 18.5f, 17.5f)
+            }
+            DriveGlyph.MINUS -> stroke { m(5f, 12f); h(19f) }
+            DriveGlyph.MORE -> {
+                fill { circle(6f, 12f, 1.7f); circle(12f, 12f, 1.7f); circle(18f, 12f, 1.7f) }
+            }
+            DriveGlyph.MY_LOCATION -> stroke {
+                circle(12f, 12f, 6.2f)
+                circle(12f, 12f, 2f)
+                m(12f, 2.5f); v(5.5f); m(12f, 18.5f); v(21.5f)
+                m(2.5f, 12f); h(5.5f); m(18.5f, 12f); h(21.5f)
+            }
+            DriveGlyph.ROUTE_OVERVIEW -> stroke {
+                circle(6.5f, 18f, 2.2f)
+                circle(17.5f, 6f, 2.2f)
+                m(6.5f, 15.8f); v(9.5f); c(6.5f, 7.5f, 8f, 6f, 10f, 6f); h(15.3f)
+            }
+            DriveGlyph.COMPASS -> stroke {
+                circle(12f, 12f, 8.8f)
+                m(15.2f, 8.8f); l(13.2f, 13.2f); l(8.8f, 15.2f); l(10.8f, 10.8f); z()
+            }
+            DriveGlyph.FUEL -> stroke {
+                rrect(4.5f, 4f, 14.5f, 20f, 2f)
+                m(7f, 8f); h(12f); v(12f); h(7f); z()
+                m(14.5f, 9.5f); h(17f); c(18.1f, 9.5f, 19f, 10.4f, 19f, 11.5f); v(16.5f)
+                c(19f, 17.6f, 18.1f, 18.5f, 17f, 18.5f); h(16f)
+            }
+            DriveGlyph.CHARGER -> stroke {
+                m(13.5f, 3f); l(6.5f, 13f); h(12f); l(10.5f, 21f); l(17.5f, 11f); h(12f); z()
+            }
+            DriveGlyph.PARKING -> stroke {
+                rrect(4f, 4f, 20f, 20f, 3.5f)
+                m(9.5f, 16.5f); v(7.5f); h(13f); c(14.7f, 7.5f, 16f, 8.8f, 16f, 10.3f)
+                c(16f, 11.8f, 14.7f, 13f, 13f, 13f); h(9.5f)
+            }
+            DriveGlyph.HOSPITAL -> stroke {
+                rrect(4f, 4f, 20f, 20f, 3.5f)
+                m(12f, 8f); v(16f); m(8f, 12f); h(16f)
+            }
+            DriveGlyph.COFFEE -> stroke {
+                m(4.5f, 9.5f); h(16.5f); v(14.5f); c(16.5f, 17.5f, 14.2f, 19.5f, 11.2f, 19.5f)
+                h(9.8f); c(6.8f, 19.5f, 4.5f, 17.5f, 4.5f, 14.5f); z()
+                m(16.5f, 11f); h(18.2f); c(19.5f, 11f, 20.5f, 12f, 20.5f, 13.3f)
+                c(20.5f, 14.6f, 19.5f, 15.6f, 18.2f, 15.6f); h(16.5f)
+                m(8.5f, 5f); v(7f); m(12.5f, 5f); v(7f)
             }
 
             // ---- Maneuvers (right-hand variants are mirrored from the left ones) ----

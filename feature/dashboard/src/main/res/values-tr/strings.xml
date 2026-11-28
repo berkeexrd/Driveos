@@ -341,4 +341,29 @@
     <string name="banner_export_failed">Dışa aktarma başarısız: %1$s</string>
     <string name="banner_import_failed_reason">İçe aktarma başarısız: %1$s</string>
     <string name="banner_app_launch_failed">%1$s başlatılamadı</string>
+
+    <!-- Etkileşimli Harita Kontrolleri ve İşaretlenen Konum -->
+    <string name="map_zoom_in_desc">Haritayı yakınlaştır</string>
+    <string name="map_zoom_out_desc">Haritayı uzaklaştır</string>
+    <string name="map_recenter_desc">Konumuma odaklan</string>
+    <string name="map_recenter_label">Odaklan</string>
+    <string name="map_overview_desc">Rota genel bakış</string>
+    <string name="map_toggle_3d_desc">2D / 3D harita görünümü değiştir</string>
+    <string name="map_mode_3d">3D</string>
+    <string name="map_mode_2d">2D</string>
+    <string name="map_toggle_theme_desc">Gündüz / gece temasını değiştir</string>
+    <string name="map_dropped_pin_title">Seçilen konum</string>
+    <string name="map_dropped_pin_resolving">Adres bulunuyor…</string>
+    <string name="map_dropped_pin_navigate">Git</string>
+    <string name="map_dropped_pin_save">Kaydet</string>
+    <string name="map_long_press_hint">İpucu: Haritada herhangi bir yere uzun basarak pin bırakıp doğrudan rota başlatabilirsiniz.</string>
+    <string name="dashboard_dock_more">Diğer</string>
+    <string name="nav_end_route">Bitir</string>
+
+    <!-- Hızlı Kategori Aramaları -->
+    <string name="poi_fuel">Akaryakıt</string>
+    <string name="poi_charging">Şarj</string>
+    <string name="poi_parking">Otopark</string>
+    <string name="poi_hospital">Hastane</string>
+    <string name="poi_coffee">Kafe</string>
 </resources>

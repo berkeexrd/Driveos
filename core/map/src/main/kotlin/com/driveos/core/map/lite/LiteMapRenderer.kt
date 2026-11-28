@@ -5,6 +5,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,9 +14,12 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -37,13 +43,21 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.driveos.core.map.DriveMapState
+import com.driveos.core.map.MapCameraAction
+import com.driveos.core.map.MapCameraMode
 import com.driveos.core.map.MapDimens
 import com.driveos.core.map.MapPalette
 import com.driveos.core.map.geo.AngleMath
 import com.driveos.core.map.geo.TileId
+import com.driveos.core.map.geo.WebMercator
 import com.driveos.core.map.tiles.LocalMapTileSource
 import com.driveos.core.map.tiles.OpenFreeMapTileSource
+import com.driveos.core.model.GeoPoint
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -51,30 +65,40 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 /**
- * Low-overhead Compose Canvas map renderer (ADR-009):
- * - Renders OpenMapTiles MVT vector tiles (water, parks, buildings, minor/mid/major roads) from
+ * Low-overhead interactive Compose Canvas map renderer (ADR-009):
+ * - Renders OpenMapTiles MVT vector tiles (water, parks, buildings, cased minor/mid/major roads) from
  *   [LocalMapTileSource] (fixture injection for tests/offline) or [OpenFreeMapTileSource.shared].
- * - Draws route casing (`#0F2A66`, 13 dp) + accent stroke (9 dp, round caps/joins) and a smoothly
- *   heading-interpolated vehicle chevron with soft radial accent halo.
- * - Keeps OSM attribution visible at all times.
+ * - Draws a 3-layer glowing route ribbon (soft halo + `#0F2A66` casing + accent core), destination teardrop pin,
+ *   dropped pin, and smoothly heading-interpolated vehicle chevron puck.
+ * - Supports pan, pinch-zoom, long-press pin drops, and [MapCameraMode] / [MapCameraAction] commands.
  */
 @Composable
 internal fun LiteMapRenderer(
     state: DriveMapState,
     modifier: Modifier = Modifier,
     onMapReady: () -> Unit = {},
+    onUserGesture: () -> Unit = {},
+    onMapLongClick: (GeoPoint) -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val palette = MapPalette.of(state.isNight)
     val accentColor = Color(state.accentArgb)
     val tileSource = LocalMapTileSource.current ?: remember(context) { OpenFreeMapTileSource.shared(context) }
+    val latestOnUserGesture by rememberUpdatedState(onUserGesture)
+    val latestOnMapLongClick by rememberUpdatedState(onMapLongClick)
 
     var viewportSize by remember { mutableStateOf(IntSize.Zero) }
     var tileRevision by remember { mutableIntStateOf(0) }
     var readyNotified by remember { mutableStateOf(false) }
 
-    // Smooth shortest-arc heading interpolation so the chevron / map bearing never jumps across 0°/360°.
+    // Free-pan state (used when user drags/zooms the Lite map).
+    var freeCenterX by remember { mutableDoubleStateOf(Double.NaN) }
+    var freeCenterY by remember { mutableDoubleStateOf(Double.NaN) }
+    var freeZoom by remember { mutableDoubleStateOf(MapDimens.FOLLOW_ZOOM) }
+    var zoomOffset by remember { mutableDoubleStateOf(0.0) }
+    var lastHandledCommandId by remember { mutableLongStateOf(-1L) }
+
     val headingAnim = remember { Animatable(state.vehicle?.headingDeg ?: 0f) }
     val targetHeading = state.vehicle?.headingDeg
     LaunchedEffect(targetHeading) {
@@ -89,29 +113,100 @@ internal fun LiteMapRenderer(
 
     val smoothHeading = AngleMath.normalize(headingAnim.value)
     val effectiveLocation = state.vehicle?.location
-        ?: if (state.route == null) com.driveos.core.model.GeoPoint(41.0151, 28.9795) else null
+        ?: if (state.route == null) GeoPoint(41.0151, 28.9795) else null
+
+    // Handle one-shot zoom/recenter/focus commands.
+    LaunchedEffect(state.cameraCommand) {
+        val cmd = state.cameraCommand ?: return@LaunchedEffect
+        if (cmd.id == lastHandledCommandId) return@LaunchedEffect
+        lastHandledCommandId = cmd.id
+        when (val action = cmd.action) {
+            MapCameraAction.ZoomIn -> {
+                if (state.cameraMode == MapCameraMode.FREE && !freeCenterX.isNaN()) {
+                    freeZoom = (freeZoom + 0.9).coerceIn(2.5, 17.5)
+                } else {
+                    zoomOffset = (zoomOffset + 0.9).coerceIn(-6.0, 2.0)
+                }
+            }
+            MapCameraAction.ZoomOut -> {
+                if (state.cameraMode == MapCameraMode.FREE && !freeCenterX.isNaN()) {
+                    freeZoom = (freeZoom - 0.9).coerceIn(2.5, 17.5)
+                } else {
+                    zoomOffset = (zoomOffset - 0.9).coerceIn(-6.0, 2.0)
+                }
+            }
+            MapCameraAction.Recenter -> {
+                zoomOffset = 0.0
+                freeCenterX = Double.NaN
+                freeCenterY = Double.NaN
+            }
+            is MapCameraAction.FocusPoint -> {
+                freeCenterX = WebMercator.x(action.point.lon)
+                freeCenterY = WebMercator.y(action.point.lat)
+                freeZoom = action.zoom.coerceIn(2.5, 17.5)
+            }
+        }
+    }
+
+    // Reset free offsets whenever returning to a tracked mode.
+    LaunchedEffect(state.cameraMode) {
+        if (state.cameraMode != MapCameraMode.FREE) {
+            freeCenterX = Double.NaN
+            freeCenterY = Double.NaN
+            if (state.cameraMode == MapCameraMode.OVERVIEW) zoomOffset = 0.0
+        }
+    }
+
+    val followActive = (state.cameraMode == MapCameraMode.FOLLOW_3D || state.cameraMode == MapCameraMode.FOLLOW_2D) &&
+        state.vehicle?.location != null
+    val effectiveBearing = if (state.cameraMode == MapCameraMode.FOLLOW_3D) smoothHeading else 0f
+
     val camera = remember(
         viewportSize,
         density,
         effectiveLocation,
-        smoothHeading,
+        effectiveBearing,
         state.route?.geometry,
-        state.followVehicle,
+        state.cameraMode,
+        followActive,
         state.anchorXFraction,
         state.anchorYFraction,
+        freeCenterX,
+        freeCenterY,
+        freeZoom,
+        zoomOffset,
     ) {
-        LiteCamera.compute(
-            viewW = viewportSize.width.toFloat(),
-            viewH = viewportSize.height.toFloat(),
-            density = density,
-            vehicle = effectiveLocation,
-            headingDeg = smoothHeading,
-            route = state.route?.geometry,
-            follow = state.followVehicle && state.vehicle?.location != null,
-            anchorXFraction = state.anchorXFraction,
-            anchorYFraction = state.anchorYFraction,
-        )
+        val w = viewportSize.width.toFloat()
+        val h = viewportSize.height.toFloat()
+        if (w <= 0f || h <= 0f) {
+            null
+        } else if (state.cameraMode == MapCameraMode.FREE && !freeCenterX.isNaN() && !freeCenterY.isNaN()) {
+            LiteCamera(
+                centerX = freeCenterX,
+                centerY = freeCenterY,
+                zoom = freeZoom,
+                bearingDeg = 0f,
+                anchorX = w / 2f,
+                anchorY = h / 2f,
+                tileSizePx = WebMercator.TILE_SIZE * density.toDouble(),
+            )
+        } else {
+            val base = LiteCamera.compute(
+                viewW = w,
+                viewH = h,
+                density = density,
+                vehicle = effectiveLocation,
+                headingDeg = effectiveBearing,
+                route = state.route?.geometry,
+                follow = followActive,
+                anchorXFraction = state.anchorXFraction,
+                anchorYFraction = state.anchorYFraction,
+            )
+            base?.copy(zoom = (base.zoom + zoomOffset).coerceIn(2.5, 17.5))
+        }
     }
+
+    val latestCamera by rememberUpdatedState(camera)
 
     val visibleTiles: List<TileId> = remember(camera, viewportSize, tileSource.maxZoom) {
         if (camera == null) {
@@ -151,10 +246,39 @@ internal fun LiteMapRenderer(
     Box(
         modifier = modifier
             .background(palette.background)
-            .onSizeChanged { viewportSize = it },
+            .onSizeChanged { viewportSize = it }
+            .pointerInput(Unit) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val cam = latestCamera ?: return@detectTransformGestures
+                    if (pan == Offset.Zero && zoom == 1f) return@detectTransformGestures
+                    if (freeCenterX.isNaN() || freeCenterY.isNaN()) {
+                        freeCenterX = cam.centerX
+                        freeCenterY = cam.centerY
+                        freeZoom = cam.zoom
+                    }
+                    val ws = cam.worldSizePx
+                    val rad = cam.bearingDeg * PI / 180.0
+                    val dxWorld = (pan.x * cos(rad) - pan.y * sin(rad)) / ws
+                    val dyWorld = (pan.x * sin(rad) + pan.y * cos(rad)) / ws
+                    freeCenterX = (freeCenterX - dxWorld).coerceIn(0.0, 1.0)
+                    freeCenterY = (freeCenterY - dyWorld).coerceIn(0.0, 1.0)
+                    if (zoom != 1f) {
+                        freeZoom = (freeZoom + log2(zoom.toDouble())).coerceIn(2.5, 17.5)
+                    }
+                    latestOnUserGesture()
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onLongPress = { offset ->
+                        val cam = latestCamera ?: return@detectTapGestures
+                        val geo = unproject(cam, offset.x, offset.y)
+                        latestOnMapLongClick(geo)
+                    },
+                )
+            },
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            // Read tileRevision so Canvas redraws as soon as tiles finish decoding.
             @Suppress("UNUSED_VARIABLE")
             val rev = tileRevision
             drawRect(color = palette.background)
@@ -176,11 +300,19 @@ internal fun LiteMapRenderer(
                     accentColor = accentColor,
                     density = density,
                 )
+                val dest = routePoints.last()
+                val (dx, dy) = cam.project(dest.lat, dest.lon)
+                drawMapPin(Offset(dx, dy), accentColor, density)
+            }
+
+            state.droppedPin?.let { pin ->
+                val (px, py) = cam.project(pin.lat, pin.lon)
+                drawMapPin(Offset(px, py), Color(0xFFFF6B4A), density)
             }
 
             state.vehicle?.location?.let { loc ->
                 val (vx, vy) = cam.project(loc.lat, loc.lon)
-                val chevronAngle = if (state.followVehicle) 0f else smoothHeading
+                val chevronAngle = if (state.cameraMode == MapCameraMode.FOLLOW_3D) 0f else smoothHeading
                 drawVehicleChevron(
                     center = Offset(vx, vy),
                     rotationDeg = chevronAngle,
@@ -192,11 +324,10 @@ internal fun LiteMapRenderer(
             }
         }
 
-        // OSM / OpenFreeMap / OpenMapTiles attribution (always visible per ADR-009 & COMPLIANCE §3).
         BasicText(
             text = MapDimens.ATTRIBUTION,
             style = TextStyle(
-                color = palette.label.copy(alpha = 0.78f),
+                color = palette.label.copy(alpha = 0.72f),
                 fontSize = 10.sp,
             ),
             modifier = Modifier
@@ -204,6 +335,21 @@ internal fun LiteMapRenderer(
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
+}
+
+private fun unproject(camera: LiteCamera, sx: Float, sy: Float): GeoPoint {
+    val rx = (sx - camera.anchorX).toDouble()
+    val ry = (sy - camera.anchorY).toDouble()
+    val r = camera.bearingDeg * PI / 180.0
+    val dx = rx * cos(r) - ry * sin(r)
+    val dy = rx * sin(r) + ry * cos(r)
+    val ws = camera.worldSizePx
+    val mx = (camera.centerX + dx / ws).coerceIn(0.0, 1.0)
+    val my = (camera.centerY + dy / ws).coerceIn(0.0, 1.0)
+    val lon = mx * 360.0 - 180.0
+    val n = PI - 2.0 * PI * my
+    val lat = kotlin.math.atan(kotlin.math.sinh(n)) * 180.0 / PI
+    return GeoPoint(lat, lon)
 }
 
 private fun DrawScope.drawVectorTiles(
@@ -218,9 +364,11 @@ private fun DrawScope.drawVectorTiles(
     val n = 1 shl tz
     val tilePx = (camera.tileSizePx * 2.0.pow(camera.zoom - tz)).toFloat()
     val ws = camera.worldSizePx
-    val minorStrokeWidth = (2.2f * density)
-    val midStrokeWidth = (3.8f * density)
-    val majorStrokeWidth = (6.0f * density)
+    val minorStrokeWidth = 2.4f * density
+    val midCasingWidth = 6.2f * density
+    val midStrokeWidth = 4.2f * density
+    val majorCasingWidth = 9.0f * density
+    val majorStrokeWidth = 6.4f * density
 
     withTransform({
         translate(left = camera.anchorX, top = camera.anchorY)
@@ -240,8 +388,8 @@ private fun DrawScope.drawVectorTiles(
                 translate(left = originX, top = originY)
                 scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
             }) {
-                geom[LiteLayer.WATER]?.let { drawPath(it, color = palette.water, style = Fill) }
                 geom[LiteLayer.PARK]?.let { drawPath(it, color = palette.park, style = Fill) }
+                geom[LiteLayer.WATER]?.let { drawPath(it, color = palette.water, style = Fill) }
                 geom[LiteLayer.BUILDING]?.let { drawPath(it, color = palette.building, style = Fill) }
                 geom[LiteLayer.ROAD_MINOR]?.let {
                     drawPath(
@@ -253,11 +401,21 @@ private fun DrawScope.drawVectorTiles(
                 geom[LiteLayer.ROAD_MID]?.let {
                     drawPath(
                         it,
-                        color = palette.majorRoad.copy(alpha = 0.85f),
+                        color = palette.roadCasing,
+                        style = Stroke(width = midCasingWidth / scale, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
+                    drawPath(
+                        it,
+                        color = palette.midRoad,
                         style = Stroke(width = midStrokeWidth / scale, cap = StrokeCap.Round, join = StrokeJoin.Round),
                     )
                 }
                 geom[LiteLayer.ROAD_MAJOR]?.let {
+                    drawPath(
+                        it,
+                        color = palette.roadCasing,
+                        style = Stroke(width = majorCasingWidth / scale, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                    )
                     drawPath(
                         it,
                         color = palette.majorRoad,
@@ -271,7 +429,7 @@ private fun DrawScope.drawVectorTiles(
 
 private fun DrawScope.drawRoute(
     camera: LiteCamera,
-    points: List<com.driveos.core.model.GeoPoint>,
+    points: List<GeoPoint>,
     casingColor: Color,
     accentColor: Color,
     density: Float,
@@ -281,6 +439,16 @@ private fun DrawScope.drawRoute(
         val (sx, sy) = camera.project(p.lat, p.lon)
         if (idx == 0) path.moveTo(sx, sy) else path.lineTo(sx, sy)
     }
+    // Outer soft accent glow
+    drawPath(
+        path = path,
+        color = accentColor.copy(alpha = 0.22f),
+        style = Stroke(
+            width = (MapDimens.ROUTE_CASING_DP + 7f) * density,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
+    )
     drawPath(
         path = path,
         color = casingColor,
@@ -301,6 +469,30 @@ private fun DrawScope.drawRoute(
     )
 }
 
+private fun DrawScope.drawMapPin(tip: Offset, pinColor: Color, density: Float) {
+    val r = 10f * density
+    val cy = tip.y - r * 2.15f
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(pinColor.copy(alpha = 0.35f), Color.Transparent),
+            center = Offset(tip.x, cy),
+            radius = r * 2.2f,
+        ),
+        radius = r * 2.2f,
+        center = Offset(tip.x, cy),
+    )
+    val pinPath = Path().apply {
+        moveTo(tip.x - r * 0.78f, cy + r * 0.55f)
+        lineTo(tip.x, tip.y)
+        lineTo(tip.x + r * 0.78f, cy + r * 0.55f)
+        close()
+    }
+    drawPath(pinPath, color = pinColor, style = Fill)
+    drawCircle(color = Color.White, radius = r + 2f * density, center = Offset(tip.x, cy))
+    drawCircle(color = pinColor, radius = r, center = Offset(tip.x, cy))
+    drawCircle(color = Color.White, radius = r * 0.36f, center = Offset(tip.x, cy))
+}
+
 private fun DrawScope.drawVehicleChevron(
     center: Offset,
     rotationDeg: Float,
@@ -309,10 +501,10 @@ private fun DrawScope.drawVehicleChevron(
     outlineColor: Color,
     density: Float,
 ) {
-    val haloRadius = 30f * density
+    val haloRadius = 32f * density
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(accentColor.copy(alpha = 0.42f), accentColor.copy(alpha = 0.14f), Color.Transparent),
+            colors = listOf(accentColor.copy(alpha = 0.45f), accentColor.copy(alpha = 0.14f), Color.Transparent),
             center = center,
             radius = haloRadius,
         ),

@@ -258,12 +258,23 @@ private fun Modifier.glassSurfaceInternal(
             val hasImage = useBackdrop && backdrop?.snapshot != null
             if (hasImage) drawBackdropRegion(backdrop!!, origin)
             drawRect(if (hasImage || backdropBehind) s.fill else s.fillNoBackdrop)
+            val sheenAlpha = if (s.border.red > 0.5f) 0.06f else 0.22f
+            drawRect(
+                brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = sheenAlpha),
+                        Color.Transparent,
+                    ),
+                    startY = 0f,
+                    endY = size.height * 0.45f,
+                ),
+            )
         }
         .border(
             width = s.borderWidth,
             brush = androidx.compose.ui.graphics.Brush.verticalGradient(
                 colors = listOf(
-                    s.border.copy(alpha = (s.border.alpha * 1.85f).coerceAtMost(0.45f)),
+                    s.border.copy(alpha = (s.border.alpha * 2.2f).coerceAtMost(0.48f)),
                     s.border,
                     s.border.copy(alpha = (s.border.alpha * 0.55f).coerceAtLeast(0.03f)),
                 ),

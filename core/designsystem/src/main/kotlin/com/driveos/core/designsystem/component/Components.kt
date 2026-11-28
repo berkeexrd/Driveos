@@ -135,6 +135,7 @@ fun QuickChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    compact: Boolean = false,
 ) {
     val c = DriveTheme.colors
     val d = DriveTheme.dimens
@@ -143,14 +144,23 @@ fun QuickChip(
         modifier
             .glassSurface(d.chipShape)
             .driveFocusable(d.chipShape, enabled = enabled, onClick = onClick, onClickLabel = navigateLabel)
-            .heightIn(min = d.minTouchTarget)
-            .padding(horizontal = 16.dp),
+            .heightIn(min = if (compact) 44.dp else d.minTouchTarget)
+            .padding(horizontal = if (compact) 14.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
     ) {
-        DriveIcon(glyph, contentDescription = null, tint = c.textPrimary, size = 22.dp)
-        Text(label, style = DriveTheme.typography.labelLarge, color = c.textPrimary, maxLines = 1)
-        Text(eta ?: "—", style = DriveTheme.typography.labelSmall, color = c.accent, maxLines = 1)
+        DriveIcon(glyph, contentDescription = null, tint = c.textPrimary, size = if (compact) 18.dp else 22.dp)
+        Text(
+            label,
+            style = if (compact) DriveTheme.typography.label else DriveTheme.typography.labelLarge,
+            color = c.textPrimary,
+            maxLines = 1,
+        )
+        if (eta != null) {
+            Text(eta, style = DriveTheme.typography.labelSmall, color = c.accent, maxLines = 1)
+        } else if (!compact) {
+            Text("—", style = DriveTheme.typography.labelSmall, color = c.textMuted, maxLines = 1)
+        }
     }
 }
 
@@ -426,6 +436,7 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
     onNext: (() -> Unit)? = null,
     controlsEnabled: Boolean = true,
+    compact: Boolean = false,
 ) {
     val c = DriveTheme.colors
     val d = DriveTheme.dimens
@@ -434,29 +445,40 @@ fun MiniPlayer(
     Row(
         modifier
             .glassSurface(d.panelShape)
-            .padding(12.dp),
+            .padding(if (compact) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
     ) {
         Row(
             Modifier
                 .weight(1f)
-                .driveFocusable(RoundedCornerShape(16.dp), onClick = onOpen, onClickLabel = openMediaLabel),
+                .driveFocusable(RoundedCornerShape(14.dp), onClick = onOpen, onClickLabel = openMediaLabel),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
-            Artwork(artwork)
+            Artwork(artwork, size = if (compact) 44.dp else 56.dp)
             Column(Modifier.weight(1f)) {
                 Text(title, style = DriveTheme.typography.labelLarge, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (artist != null) {
-                    Text(artist, style = DriveTheme.typography.label, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(artist, style = if (compact) DriveTheme.typography.labelSmall else DriveTheme.typography.label, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
         if (onNext != null) {
-            DriveIconButton(DriveGlyph.NEXT, contentDescription = nextTrackDesc, onClick = onNext, enabled = controlsEnabled)
+            DriveIconButton(
+                DriveGlyph.NEXT,
+                contentDescription = nextTrackDesc,
+                onClick = onNext,
+                enabled = controlsEnabled,
+                size = if (compact) 44.dp else d.minTouchTarget,
+            )
         }
-        PlayPauseButton(isPlaying, onPlayPause, enabled = controlsEnabled)
+        PlayPauseButton(
+            isPlaying = isPlaying,
+            onClick = onPlayPause,
+            size = if (compact) 46.dp else d.playButtonSize,
+            enabled = controlsEnabled,
+        )
     }
 }
 
