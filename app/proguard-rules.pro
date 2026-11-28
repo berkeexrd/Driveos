@@ -11,10 +11,15 @@
 }
 -keep,includedescriptorclasses class com.driveos.**$$serializer { *; }
 
-# MapLibre GL Native JNI bridges & style/camera callbacks.
+# MapLibre GL Native JNI bridges, GeoJSON Gson TypeAdapters, and OkHttp tile transport.
 -keep class org.maplibre.android.** { *; }
 -keep class org.maplibre.geojson.** { *; }
+-keep class com.google.gson.** { *; }
+-keep class okhttp3.** { *; }
+-keep class okio.** { *; }
 -dontwarn org.maplibre.**
+-dontwarn okhttp3.**
+-dontwarn okio.**
 
 # Protobuf-lite (Proto DataStore schemas).
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite {

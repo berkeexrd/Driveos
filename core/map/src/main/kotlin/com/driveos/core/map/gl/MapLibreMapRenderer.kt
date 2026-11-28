@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.view.ViewGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +29,7 @@ import com.driveos.core.map.settings.MapEndpoints
 import com.driveos.core.map.settings.SharedPrefsMapServiceSettings
 import com.driveos.core.model.GeoPoint
 import com.driveos.core.model.Route
+import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -43,6 +45,7 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
+import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
@@ -73,15 +76,15 @@ internal object MapLibreSupport {
 
 /**
  * MapLibre GL full renderer hosted via [AndroidView] in TextureView mode (`textureMode = true`):
- * - TextureView avoids `SurfaceView` z-order / Compose `GraphicsLayer` (`glassBackdropSource`) blanking bugs
- *   and allows real frosted-glass backdrop blur over the live vector map.
+ * - TextureView composites cleanly in exact Compose z-order without SurfaceView hole-punching, and is NEVER
+ *   wrapped in Compose `GraphicsLayer.record` (`glassBackdropSource`) so GPU frames always reach the display.
  * - Loads DriveOS-owned dark (`style_dark.json`) or day (`style_day.json`) style JSON with OpenFreeMap tiles & glyphs.
  * - Draws route casing (`#0F2A66`, 13 dp) + accent fill (`9 dp`, round caps/joins) and updates accent dynamically
  *   without reloading the style.
  * - Smooth follow-vehicle heading-up camera (`FOLLOW_ZOOM = 16`, adaptive anchor) with clean initial city overview
  *   before the first GPS lock arrives.
- * - Applies `setMaximumFps(state.maxFps)` from thermal/performance policy.
- * - Keeps OSM/OpenFreeMap attribution enabled.
+ * - Automatically falls back to [com.driveos.core.map.lite.LiteMapRenderer] if the GL surface/style fails to render
+ *   a frame within [RENDER_WATCHDOG_MS].
  */
 @Composable
 internal fun MapLibreMapRenderer(
@@ -102,7 +105,18 @@ internal fun MapLibreMapRenderer(
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
     var loadedNight by remember { mutableStateOf<Boolean?>(null) }
-    var initializedCamera by remember { mutableStateOf(false) }
+    var renderedAnyFrame by remember { mutableStateOf(false) }
+    var hasSnappedToLocation by remember { mutableStateOf(false) }
+
+    // Watchdog: if MapLibre fails to load style or render even 1 frame on an incompatible GPU/driver, fall back to Lite.
+    LaunchedEffect(mapView, loadedStyle, renderedAnyFrame) {
+        if (mapView == null) return@LaunchedEffect
+        if (loadedStyle != null && renderedAnyFrame) return@LaunchedEffect
+        delay(RENDER_WATCHDOG_MS)
+        if (loadedStyle == null || !renderedAnyFrame) {
+            onFallbackToLite()
+        }
+    }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val mv = mapView
@@ -189,8 +203,7 @@ internal fun MapLibreMapRenderer(
             loadedNight = state.isNight
             updateRouteLayer(style, state.route, state.accentArgb)
             updateVehicleLayer(style, state.vehicle?.location, state.vehicle?.headingDeg, state.accentArgb, density)
-            if (!initializedCamera && state.vehicle?.location == null && state.route == null) {
-                initializedCamera = true
+            if (!hasSnappedToLocation && state.vehicle?.location == null && state.route == null) {
                 map.moveCamera(
                     CameraUpdateFactory.newCameraPosition(
                         CameraPosition.Builder()
@@ -224,7 +237,8 @@ internal fun MapLibreMapRenderer(
         val map = mapLibreMap ?: return@LaunchedEffect
         val mv = mapView ?: return@LaunchedEffect
         if (state.vehicle?.location != null || state.route != null) {
-            initializedCamera = true
+            val instant = !hasSnappedToLocation
+            hasSnappedToLocation = true
             updateCamera(
                 map = map,
                 mapView = mv,
@@ -235,6 +249,7 @@ internal fun MapLibreMapRenderer(
                 anchorXFraction = state.anchorXFraction,
                 anchorYFraction = state.anchorYFraction,
                 density = density,
+                instant = instant,
             )
         }
     }
@@ -254,14 +269,31 @@ internal fun MapLibreMapRenderer(
                     )
                 }
                 MapView(ctx, options).also { mv ->
+                    mv.layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
                     mv.onCreate(null)
                     mv.setMaximumFps(state.maxFps.coerceIn(1, 120))
-                    mv.addOnDidFailLoadingMapListener { onFallbackToLite() }
+                    mv.addOnDidFinishRenderingFrameListener { _, _, _ ->
+                        renderedAnyFrame = true
+                    }
+                    mv.addOnDidFailLoadingMapListener {
+                        if (loadedStyle == null) onFallbackToLite()
+                    }
                     mv.getMapAsync { map ->
                         map.uiSettings.apply {
                             isAttributionEnabled = true
                             isLogoEnabled = false
                             isCompassEnabled = false
+                        }
+                        // Ensure MapLibreMap.onStart() runs if MapView.onStart() already fired before getMapAsync.
+                        val lifeState = lifecycleOwner.lifecycle.currentState
+                        if (lifeState.isAtLeast(Lifecycle.State.STARTED)) {
+                            runCatching { mv.onStart() }
+                        }
+                        if (lifeState.isAtLeast(Lifecycle.State.RESUMED)) {
+                            runCatching { mv.onResume() }
                         }
                         mapLibreMap = map
                     }
@@ -278,6 +310,7 @@ internal fun MapLibreMapRenderer(
 private const val DEFAULT_INITIAL_LAT = 41.0151
 private const val DEFAULT_INITIAL_LON = 28.9795
 private const val DEFAULT_INITIAL_ZOOM = 12.5
+private const val RENDER_WATCHDOG_MS = 5_000L
 
 private const val ROUTE_SOURCE_ID = "driveos-route-source"
 private const val ROUTE_CASING_LAYER_ID = "driveos-route-casing"
@@ -339,7 +372,7 @@ private fun updateRouteLayer(style: Style, route: Route?, accentArgb: Int) {
     val source = style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE_ID) ?: return
     val pts = route?.geometry
     if (pts.isNullOrEmpty() || pts.size < 2) {
-        source.setGeoJson(LineString.fromLngLats(emptyList()))
+        source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
     } else {
         source.setGeoJson(
             Feature.fromGeometry(
@@ -359,7 +392,7 @@ private fun updateVehicleLayer(
     style.addImage(VEHICLE_ICON_ID, createChevronBitmap(accentArgb, density))
     val source = style.getSourceAs<GeoJsonSource>(VEHICLE_SOURCE_ID) ?: return
     if (location == null) {
-        source.setGeoJson(Point.fromLngLat(0.0, 0.0))
+        source.setGeoJson(FeatureCollection.fromFeatures(emptyList()))
         style.getLayerAs<SymbolLayer>(VEHICLE_LAYER_ID)?.setProperties(PropertyFactory.visibility(Property.NONE))
     } else {
         source.setGeoJson(Feature.fromGeometry(Point.fromLngLat(location.lon, location.lat)))
@@ -380,12 +413,15 @@ private fun updateCamera(
     anchorXFraction: Float,
     anchorYFraction: Float,
     density: Float,
+    instant: Boolean,
 ) {
     if (followVehicle && vehicle != null) {
-        val leftPad = (mapView.width * (anchorXFraction - 0.5f) * 2f).coerceAtLeast(0f).toDouble()
-        val rightPad = (mapView.width * (0.5f - anchorXFraction) * 2f).coerceAtLeast(0f).toDouble()
-        val topPad = (mapView.height * (anchorYFraction - 0.5f) * 2f).coerceAtLeast(0f).toDouble()
-        val bottomPad = (mapView.height * (0.5f - anchorYFraction) * 2f).coerceAtLeast(0f).toDouble()
+        val w = mapView.width.coerceAtLeast(0)
+        val h = mapView.height.coerceAtLeast(0)
+        val leftPad = (w * (anchorXFraction - 0.5f) * 2f).coerceAtLeast(0f).toDouble()
+        val rightPad = (w * (0.5f - anchorXFraction) * 2f).coerceAtLeast(0f).toDouble()
+        val topPad = (h * (anchorYFraction - 0.5f) * 2f).coerceAtLeast(0f).toDouble()
+        val bottomPad = (h * (0.5f - anchorYFraction) * 2f).coerceAtLeast(0f).toDouble()
         val pos = CameraPosition.Builder()
             .target(LatLng(vehicle.lat, vehicle.lon))
             .zoom(MapDimens.FOLLOW_ZOOM)
@@ -393,7 +429,12 @@ private fun updateCamera(
             .tilt(25.0)
             .padding(leftPad, topPad, rightPad, bottomPad)
             .build()
-        map.animateCamera(CameraUpdateFactory.newCameraPosition(pos), MapDimens.CAMERA_ANIMATION_MS)
+        val update = CameraUpdateFactory.newCameraPosition(pos)
+        if (instant) {
+            map.moveCamera(update)
+        } else {
+            map.animateCamera(update, MapDimens.CAMERA_ANIMATION_MS)
+        }
         return
     }
     val pts = route?.geometry.orEmpty()
@@ -403,7 +444,12 @@ private fun updateCamera(
         vehicle?.let { builder.include(LatLng(it.lat, it.lon)) }
         val pad = (48f * density).toInt()
         runCatching {
-            map.animateCamera(CameraUpdateFactory.newLatLngBounds(builder.build(), pad), MapDimens.CAMERA_ANIMATION_MS)
+            val update = CameraUpdateFactory.newLatLngBounds(builder.build(), pad)
+            if (instant) {
+                map.moveCamera(update)
+            } else {
+                map.animateCamera(update, MapDimens.CAMERA_ANIMATION_MS)
+            }
         }
     } else if (vehicle != null) {
         val pos = CameraPosition.Builder()
@@ -412,7 +458,12 @@ private fun updateCamera(
             .bearing(0.0)
             .tilt(0.0)
             .build()
-        map.animateCamera(CameraUpdateFactory.newCameraPosition(pos), MapDimens.CAMERA_ANIMATION_MS)
+        val update = CameraUpdateFactory.newCameraPosition(pos)
+        if (instant) {
+            map.moveCamera(update)
+        } else {
+            map.animateCamera(update, MapDimens.CAMERA_ANIMATION_MS)
+        }
     }
 }
 

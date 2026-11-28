@@ -52,6 +52,7 @@ fun DriveMap(
     state: DriveMapState,
     modifier: Modifier = Modifier,
     onMapReady: () -> Unit = {},
+    composeCanvasModifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val customTileSource = LocalMapTileSource.current
@@ -65,7 +66,7 @@ fun DriveMap(
     if (useLite) {
         LiteMapRenderer(
             state = state,
-            modifier = modifier,
+            modifier = modifier.then(composeCanvasModifier),
             onMapReady = onMapReady,
         )
     } else {

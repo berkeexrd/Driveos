@@ -171,12 +171,13 @@ fun DashboardScreen(
                         },
                 ) {
                     // Single persistent map node across all layout modes (ADR-006: never re-created on mode change).
+                    // IMPORTANT: glassBackdropSource uses GraphicsLayer.record + toImageBitmap, which only works
+                    // on Compose-drawn canvases (LiteMapRenderer) and blanks out hardware MapView TextureView/SurfaceView.
                     key("drive_map_canvas") {
                         DriveMap(
                             state = mapState,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .glassBackdropSource(backdrop, glassStyle),
+                            modifier = Modifier.fillMaxSize(),
+                            composeCanvasModifier = Modifier.glassBackdropSource(backdrop, glassStyle),
                         )
                     }
 
