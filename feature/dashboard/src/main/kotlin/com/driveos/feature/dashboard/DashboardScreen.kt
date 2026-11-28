@@ -214,14 +214,17 @@ fun DashboardScreen(
                     // Single persistent map node across all layout modes (ADR-006: never re-created on mode change).
                     // IMPORTANT: glassBackdropSource uses GraphicsLayer.record + toImageBitmap, which only works
                     // on Compose-drawn canvases (LiteMapRenderer) and blanks out hardware MapView TextureView/SurfaceView.
+                    val onMapUserGesture = remember(onEvent) { { onEvent(DashboardEvent.MapUserGesture) } }
+                    val onMapLongClick = remember(onEvent) { { point: com.driveos.core.model.GeoPoint -> onEvent(DashboardEvent.MapLongPress(point)) } }
+                    val onSelectAltRoute = remember(onEvent) { { idx: Int -> onEvent(DashboardEvent.SelectAlternativeRoute(idx)) } }
                     key("drive_map_canvas") {
                         DriveMap(
                             state = mapState,
                             modifier = Modifier.fillMaxSize(),
                             composeCanvasModifier = Modifier.glassBackdropSource(backdrop, glassStyle),
-                            onUserGesture = { onEvent(DashboardEvent.MapUserGesture) },
-                            onMapLongClick = { point -> onEvent(DashboardEvent.MapLongPress(point)) },
-                            onSelectAlternativeRoute = { idx -> onEvent(DashboardEvent.SelectAlternativeRoute(idx)) },
+                            onUserGesture = onMapUserGesture,
+                            onMapLongClick = onMapLongClick,
+                            onSelectAlternativeRoute = onSelectAltRoute,
                         )
                     }
 

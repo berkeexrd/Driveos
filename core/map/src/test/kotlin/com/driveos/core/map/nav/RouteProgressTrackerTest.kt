@@ -54,4 +54,25 @@ class RouteProgressTrackerTest {
         assertThat(arrivedProgress.isArrived).isTrue()
         assertThat(arrivedProgress.etaSeconds).isEqualTo(0L)
     }
+
+    @Test
+    fun `evaluateAtDistance tracks accurately in O log N and reuses remainingGeometry within trim threshold`() {
+        val route = loadOsrmRoute()
+        val tracker = RouteProgressTracker(route)
+        val now = 1_700_000_000_000L
+
+        val p0 = tracker.evaluateAtDistance(0.0, now)
+        val p5 = tracker.evaluateAtDistance(5.0, now + 250L)
+        val p30 = tracker.evaluateAtDistance(30.0, now + 1500L)
+
+        // Small 5 m advance reuses identical geometry reference (zero per-tick large list allocation)
+        assertThat(p5.remainingGeometry).isSameInstanceAs(p0.remainingGeometry)
+        assertThat(p5.remainingMeters).isWithin(0.1).of(p0.remainingMeters - 5.0)
+        assertThat(p5.crossTrackErrorMeters).isEqualTo(0.0)
+
+        // Advancing past 18 m rebuilds trimmed remainingGeometry starting at new snapped point
+        assertThat(p30.remainingGeometry).isNotSameInstanceAs(p0.remainingGeometry)
+        assertThat(p30.remainingGeometry.first()).isEqualTo(p30.snappedPoint)
+        assertThat(p30.remainingMeters).isWithin(0.1).of(p0.remainingMeters - 30.0)
+    }
 }

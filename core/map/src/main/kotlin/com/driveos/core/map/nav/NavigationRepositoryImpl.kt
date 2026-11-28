@@ -219,8 +219,7 @@ class NavigationRepositoryImpl @Inject constructor(
 
             runCatching { destinationRepository.recordRecent(destination) }
             val tracker = RouteProgressTracker(primary)
-            val (startPt, startBearing) = tracker.sampleAtDistance(0.0)
-            val initialProgress = tracker.evaluate(startPt, clock.nowEpochMs())
+            val initialProgress = tracker.evaluateAtDistance(0.0, clock.nowEpochMs())
             val isTr = isTurkishLocale()
             val active = initialProgress.toActiveState(
                 destination = destination,
@@ -228,7 +227,6 @@ class NavigationRepositoryImpl @Inject constructor(
                 alternatives = alternatives,
                 isSimulated = true,
                 simulatedSpeedKph = SIM_CRUISE_KPH,
-                bearingOverride = startBearing,
             )
             _state.value = active
             speakAsync(announcementPlanner.onRouteStarted(isTr))
@@ -388,12 +386,15 @@ class NavigationRepositoryImpl @Inject constructor(
         var traveled = initialTraveledMeters
         var speedKph = SIM_CRUISE_KPH
         val totalLen = tracker.totalLengthMeters
+        var lastElapsedMs = clock.elapsedRealtimeMs()
         try {
             while (scope.isActive) {
                 delay(SIM_TICK_MS)
-                val dtSec = SIM_TICK_MS / 1_000.0
-                val (pos, bearing) = tracker.sampleAtDistance(traveled)
-                val progress = tracker.evaluate(pos, clock.nowEpochMs())
+                val nowElapsedMs = clock.elapsedRealtimeMs()
+                val dtSec = ((nowElapsedMs - lastElapsedMs) / 1_000.0).coerceIn(0.05, 0.50)
+                lastElapsedMs = nowElapsedMs
+
+                val progress = tracker.evaluateAtDistance(traveled, clock.nowEpochMs())
                 val isTr = isTurkishLocale()
 
                 // Realistic automotive speed profile: faster on long straights, smoothly slowing before turns.
@@ -405,7 +406,7 @@ class NavigationRepositoryImpl @Inject constructor(
                     distTurn >= 600.0 -> 78f
                     else -> SIM_CRUISE_KPH
                 }
-                speedKph += (targetSpeedKph - speedKph) * 0.22f
+                speedKph += (targetSpeedKph - speedKph) * 0.25f
                 traveled = (traveled + (speedKph / 3.6) * dtSec).coerceAtMost(totalLen)
 
                 if (progress.isArrived || traveled >= totalLen - RouteProgressTracker.ARRIVAL_METERS) {
@@ -419,8 +420,7 @@ class NavigationRepositoryImpl @Inject constructor(
                     route = route,
                     alternatives = alternatives,
                     isSimulated = true,
-                    simulatedSpeedKph = speedKph,
-                    bearingOverride = bearing,
+                    simulatedSpeedKph = kotlin.math.round(speedKph),
                 )
                 _state.value = active
                 announcementPlanner.onProgress(active, isTr)?.let { speakAsync(it) }
@@ -478,7 +478,7 @@ class NavigationRepositoryImpl @Inject constructor(
         const val QUICK_ETA_INTERVAL_MS = 120_000L
         const val QUICK_ETA_POLL_MS = 30_000L
         const val QUICK_ETA_MOVE_M = 500.0
-        const val SIM_TICK_MS = 200L
+        const val SIM_TICK_MS = 250L
         const val SIM_CRUISE_KPH = 56f
         val SIM_DEFAULT_ORIGIN = GeoPoint(41.0225, 28.9756) // Karaköy
         val SIM_FALLBACK_ORIGIN = GeoPoint(41.0082, 28.9784) // Sultanahmet

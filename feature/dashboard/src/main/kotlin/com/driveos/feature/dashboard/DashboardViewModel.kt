@@ -156,9 +156,16 @@ class DashboardViewModel @Inject constructor(
             commsRepository.messages,
             commsRepository.callState,
             commsRepository.access,
-            notificationPriorityFilter.policy,
-            ::CommsBundle,
-        ),
+            combine(notificationPriorityFilter.policy, drivingStateRepository.drivingState, ::Pair),
+        ) { favorites, messages, callState, access, (policy, drivingState) ->
+            val favoriteNames = favorites.mapTo(HashSet(favorites.size)) { it.name }
+            val prioritized = notificationPriorityFilter.rank(
+                notifications = messages,
+                favoriteNames = favoriteNames,
+                drivingState = drivingState,
+            )
+            CommsBundle(favorites, messages, prioritized, callState, access, policy)
+        },
         ::Pair,
     )
 
@@ -211,12 +218,6 @@ class DashboardViewModel @Inject constructor(
         settingsBundle,
         systemBundle,
     ) { v, n, (m, c), s, sys ->
-        val favoriteNames = c.favorites.map { it.name }.toSet()
-        val prioritized = notificationPriorityFilter.rank(
-            notifications = c.messages,
-            favoriteNames = favoriteNames,
-            drivingState = sys.drivingState,
-        )
         DashboardUiState(
             vehicle = v.vehicle,
             locationAvailability = v.locationAvailability,
@@ -236,7 +237,7 @@ class DashboardViewModel @Inject constructor(
             mediaArtwork = m.artwork,
             favoriteContacts = c.favorites,
             messages = c.messages,
-            prioritizedMessages = prioritized,
+            prioritizedMessages = c.prioritizedMessages,
             notificationFilterPolicy = c.filterPolicy,
             callState = c.callState,
             commsAccess = c.access,
@@ -1042,6 +1043,7 @@ private data class MediaBundle(
 private data class CommsBundle(
     val favorites: List<FavoriteContact>,
     val messages: List<com.driveos.core.model.MessageNotification>,
+    val prioritizedMessages: List<com.driveos.core.model.PrioritizedNotification>,
     val callState: com.driveos.core.model.CallState,
     val access: com.driveos.core.model.CommsAccess,
     val filterPolicy: NotificationFilterPolicy,

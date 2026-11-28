@@ -43,12 +43,32 @@ class NavigationForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var startedObserving = false
+    private var cachedOpenPending: PendingIntent? = null
+    private var cachedStopPending: PendingIntent? = null
+    private var lastNotificationContent: Pair<String, String>? = null
+    private var lastNotifyElapsedMs: Long = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
         ensureChannel()
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        cachedOpenPending = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stopIntent = Intent(this, NavigationForegroundService::class.java).setAction(ACTION_STOP)
+        cachedStopPending = PendingIntent.getService(
+            this,
+            1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -66,7 +86,8 @@ class NavigationForegroundService : Service() {
             return START_NOT_STICKY
         }
 
-        val notification = buildNotification(current)
+        val initialContent = formatNotificationContent(current)
+        val notification = buildNotification(initialContent.first, initialContent.second)
         val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         } else {
@@ -80,14 +101,25 @@ class NavigationForegroundService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        lastNotificationContent = initialContent
+        lastNotifyElapsedMs = android.os.SystemClock.elapsedRealtime()
 
         if (!startedObserving) {
             startedObserving = true
             serviceScope.launch {
+                val nm = getSystemService<NotificationManager>()
                 navigationRepository.state.collect { state ->
                     when (state) {
                         is NavigationState.Routing, is NavigationState.Active -> {
-                            getSystemService<NotificationManager>()?.notify(NOTIFICATION_ID, buildNotification(state))
+                            val content = formatNotificationContent(state)
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            val changed = content != lastNotificationContent
+                            val intervalElapsed = now - lastNotifyElapsedMs >= NOTIFY_MIN_INTERVAL_MS
+                            if (changed && (intervalElapsed || state is NavigationState.Routing)) {
+                                lastNotificationContent = content
+                                lastNotifyElapsedMs = now
+                                nm?.notify(NOTIFICATION_ID, buildNotification(content.first, content.second))
+                            }
                         }
                         NavigationState.Idle, is NavigationState.Arrived, is NavigationState.Error -> {
                             stopCleanly()
@@ -124,47 +156,31 @@ class NavigationForegroundService : Service() {
         nm.createNotificationChannel(channel)
     }
 
-    private fun buildNotification(state: NavigationState): Notification {
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    private fun formatNotificationContent(state: NavigationState): Pair<String, String> = when (state) {
+        is NavigationState.Routing -> {
+            getString(R.string.nav_fgs_routing_title) to state.destination.label
         }
-        val openPending = PendingIntent.getActivity(
-            this,
-            0,
-            openIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val stopIntent = Intent(this, NavigationForegroundService::class.java).setAction(ACTION_STOP)
-        val stopPending = PendingIntent.getService(
-            this,
-            1,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-        val (title, body) = when (state) {
-            is NavigationState.Routing -> {
-                getString(R.string.nav_fgs_routing_title) to state.destination.label
+        is NavigationState.Active -> {
+            val mins = ceil(state.etaSeconds / 60.0).toInt().coerceAtLeast(1)
+            val km = state.remainingMeters / 1000.0
+            val distText = if (km >= 1.0) {
+                String.format(Locale.getDefault(), "%.1f km", km)
+            } else {
+                val roundedMeters = ((state.remainingMeters / 20.0).roundToInt() * 20).coerceAtLeast(0)
+                String.format(Locale.getDefault(), "%d m", roundedMeters)
             }
-            is NavigationState.Active -> {
-                val mins = ceil(state.etaSeconds / 60.0).toInt().coerceAtLeast(1)
-                val km = state.remainingMeters / 1000.0
-                val distText = if (km >= 1.0) {
-                    String.format(Locale.getDefault(), "%.1f km", km)
-                } else {
-                    String.format(Locale.getDefault(), "%d m", state.remainingMeters.roundToInt())
-                }
-                val street = state.nextManeuver?.streetName
-                val subtitle = if (street != null) {
-                    getString(R.string.nav_fgs_subtitle_with_street, mins, distText, street)
-                } else {
-                    getString(R.string.nav_fgs_subtitle, mins, distText)
-                }
-                getString(R.string.nav_fgs_active_title, state.destination.label) to subtitle
+            val street = state.nextManeuver?.streetName
+            val subtitle = if (street != null) {
+                getString(R.string.nav_fgs_subtitle_with_street, mins, distText, street)
+            } else {
+                getString(R.string.nav_fgs_subtitle, mins, distText)
             }
-            else -> getString(R.string.app_name) to ""
+            getString(R.string.nav_fgs_active_title, state.destination.label) to subtitle
         }
+        else -> getString(R.string.app_name) to ""
+    }
 
+    private fun buildNotification(title: String, body: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle(title)
@@ -172,14 +188,15 @@ class NavigationForegroundService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
-            .setContentIntent(openPending)
-            .addAction(0, getString(R.string.nav_fgs_stop_action), stopPending)
+            .setContentIntent(cachedOpenPending)
+            .addAction(0, getString(R.string.nav_fgs_stop_action), cachedStopPending)
             .build()
     }
 
     companion object {
         private const val CHANNEL_ID = "driveos_navigation"
         private const val NOTIFICATION_ID = 1001
+        private const val NOTIFY_MIN_INTERVAL_MS = 2_000L
         private const val ACTION_STOP = "com.driveos.app.action.STOP_NAVIGATION"
 
         fun start(context: Context) {

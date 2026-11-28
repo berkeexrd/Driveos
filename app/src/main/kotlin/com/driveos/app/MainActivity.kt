@@ -57,6 +57,8 @@ import com.driveos.feature.dashboard.LocalProjectionAutoOpenSignal
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -271,16 +273,18 @@ class MainActivity : ComponentActivity() {
     private fun observeNavigationLifecycle() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                navigationRepository.state.collect { state ->
-                    val navigating = state is NavigationState.Active || state is NavigationState.Routing
-                    if (navigating) {
-                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        NavigationForegroundService.start(this@MainActivity)
-                    } else {
-                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        NavigationForegroundService.stop(this@MainActivity)
+                navigationRepository.state
+                    .map { it is NavigationState.Active || it is NavigationState.Routing }
+                    .distinctUntilChanged()
+                    .collect { navigating ->
+                        if (navigating) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            NavigationForegroundService.start(this@MainActivity)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                            NavigationForegroundService.stop(this@MainActivity)
+                        }
                     }
-                }
             }
         }
     }

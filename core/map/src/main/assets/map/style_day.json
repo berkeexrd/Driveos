@@ -129,11 +129,11 @@
       "source": "openmaptiles",
       "source-layer": "building",
       "minzoom": 13,
-      "maxzoom": 15,
+      "maxzoom": 15.6,
       "paint": {
         "fill-color": "#E2DED6",
         "fill-outline-color": "#CFCBC1",
-        "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0.55, 14.2, 0.9, 14.8, 0.0]
+        "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0.55, 14.4, 0.9, 15.4, 0.0]
       }
     },
     {
@@ -299,13 +299,13 @@
       "type": "fill-extrusion",
       "source": "openmaptiles",
       "source-layer": "building",
-      "minzoom": 14,
+      "minzoom": 14.8,
       "filter": ["!", ["has", "hide_3d"]],
       "paint": {
-        "fill-extrusion-color": "#DEDAD1",
-        "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 14.8, ["coalesce", ["get", "render_height"], 10]],
+        "fill-extrusion-color": "#E3DFD7",
+        "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14.8, 0, 15.5, ["coalesce", ["get", "render_height"], 10]],
         "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-        "fill-extrusion-opacity": 0.78
+        "fill-extrusion-opacity": 1.0
       }
     },
     {
