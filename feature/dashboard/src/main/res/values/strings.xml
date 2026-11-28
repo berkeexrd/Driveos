@@ -366,4 +366,32 @@
     <string name="poi_parking">Parking</string>
     <string name="poi_hospital">Hospital</string>
     <string name="poi_coffee">Coffee</string>
+
+    <!-- In-App Permissions & Restricted Settings Guidance -->
+    <string name="perm_map_pill_location">GPS location permission is off</string>
+    <string name="perm_action_grant">Allow</string>
+    <string name="perm_action_granted">Granted</string>
+    <string name="perm_action_open_app_info">App Info</string>
+    <string name="perm_action_request_all">Request Missing Permissions</string>
+    <string name="perm_location_card_title">Location Permission Required</string>
+    <string name="perm_location_card_body">Allow GPS location access for live speed, map centering, and turn-by-turn routes.</string>
+    <string name="perm_camera_card_title">Camera Permission Required</string>
+    <string name="perm_camera_card_body">Allow Camera access to preview your device camera or rear dashcam directly here.</string>
+    <string name="perm_bluetooth_card_title">Bluetooth Permission Required</string>
+    <string name="perm_bluetooth_card_body">Allow Nearby Bluetooth Devices to discover and connect your ELM327 OBD-II adapter.</string>
+    <string name="perm_phone_card_title">Contacts &amp; Phone Access</string>
+    <string name="perm_phone_card_body">Allow Contacts and Phone access to show favorite contacts and place one-tap calls.</string>
+    <string name="perm_restricted_hint_title">Android 13+ / Xiaomi Restricted Setting</string>
+    <string name="perm_restricted_hint_body">If this APK was installed outside Google Play, Android locks Notification Access until you tap App Info → \"Allow restricted settings\", then enable Notification Access.</string>
+    <string name="perm_banner_open_settings">Permission blocked by system — open App Info to enable it.</string>
+    <string name="settings_permissions_section">App Permissions</string>
+    <string name="settings_permissions_all_ok">All standard permissions granted.</string>
+    <string name="settings_permissions_missing_count">%1$d permission(s) still missing — tap below to request directly on screen.</string>
+    <string name="perm_row_location">Location (GPS &amp; Speed)</string>
+    <string name="perm_row_notifications">Navigation Notifications</string>
+    <string name="perm_row_camera">Camera (Dashcam)</string>
+    <string name="perm_row_bluetooth">Bluetooth (OBD-II)</string>
+    <string name="perm_row_phone">Contacts &amp; Quick Calls</string>
+    <string name="perm_row_microphone">Microphone (Voice Commands)</string>
+    <string name="perm_row_media_access">Media &amp; Message Access (Special)</string>
 </resources>

@@ -34,8 +34,9 @@ class DrivingStateMachine(
     private val parkedKph: Float = 3f,
     private val parkedHoldMs: Long = 5_000L,
     private val unknownAfterMs: Long = 10_000L,
+    private val treatInitialNoSignalAsParked: Boolean = false,
 ) {
-    var state: DrivingState = DrivingState.UNKNOWN
+    var state: DrivingState = if (treatInitialNoSignalAsParked) DrivingState.PARKED else DrivingState.UNKNOWN
         private set
 
     private var aboveSince: Long? = null
@@ -52,6 +53,12 @@ class DrivingStateMachine(
         if (speedKph == null) {
             aboveSince = null
             belowSince = null
+            // When launched indoors / without GPS permission or already parked in a garage,
+            // do not force a driving lockout until real motion has been observed.
+            // If signal drops while MOVING (e.g. entering a tunnel), still transition to UNKNOWN (locked).
+            if (treatInitialNoSignalAsParked && state == DrivingState.PARKED) {
+                return state
+            }
             val last = lastSpeedAt
             if (last == null || nowMs - last >= unknownAfterMs) state = DrivingState.UNKNOWN
             return state
@@ -94,16 +101,16 @@ class DrivingStateRepositoryImpl @Inject constructor(
     }
 
     override val drivingState: StateFlow<DrivingState> = run {
-        val machine = DrivingStateMachine()
+        val machine = DrivingStateMachine(treatInitialNoSignalAsParked = true)
         combine(vehicle.vehicleState, ticks) { v: VehicleState, _: Unit ->
             synchronized(machine) { machine.update(v.speedKph, v.gear, v.gearInferred, clock.elapsedRealtimeMs()) }
         }
             .catch { emit(DrivingState.UNKNOWN) }
             .distinctUntilChanged()
-            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), DrivingState.UNKNOWN)
+            .stateIn(scope, SharingStarted.WhileSubscribed(5_000), DrivingState.PARKED)
     }
 
     override val uxRestrictions: StateFlow<UxRestrictions> = drivingState
         .map { UxRestrictions.forState(it) }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), UxRestrictions.forState(DrivingState.UNKNOWN))
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), UxRestrictions.Unrestricted)
 }

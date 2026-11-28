@@ -68,4 +68,32 @@ class VehicleFusionTest {
         assertThat(m.state).isEqualTo(DrivingState.MOVING)
         assertThat(m.update(0f, Gear.P, gearInferred = false, nowMs = 13_500L)).isEqualTo(DrivingState.PARKED)
     }
+
+    @Test
+    fun `cold start and garage signal loss remain parked while tunnel loss mid-drive stays locked`() {
+        val m = DrivingStateMachine(
+            movingKph = 8f,
+            movingHoldMs = 2_000L,
+            parkedKph = 3f,
+            parkedHoldMs = 5_000L,
+            unknownAfterMs = 10_000L,
+            treatInitialNoSignalAsParked = true,
+        )
+        // Cold start indoors / without GPS permission must not force driving lockout
+        assertThat(m.state).isEqualTo(DrivingState.PARKED)
+        assertThat(m.update(null, Gear.UNKNOWN, gearInferred = false, nowMs = 0L)).isEqualTo(DrivingState.PARKED)
+        assertThat(m.update(null, Gear.UNKNOWN, gearInferred = false, nowMs = 30_000L)).isEqualTo(DrivingState.PARKED)
+
+        // Real driving >= 8 kph engages MOVING lockout
+        assertThat(m.update(25f, Gear.D, gearInferred = true, nowMs = 31_000L)).isEqualTo(DrivingState.PARKED)
+        assertThat(m.update(25f, Gear.D, gearInferred = true, nowMs = 33_000L)).isEqualTo(DrivingState.MOVING)
+
+        // Tunnel GPS drop while MOVING transitions to UNKNOWN (stays locked)
+        assertThat(m.update(null, Gear.UNKNOWN, gearInferred = false, nowMs = 43_000L)).isEqualTo(DrivingState.UNKNOWN)
+
+        // Coming to a stop returns to PARKED; subsequent underground garage GPS drop stays PARKED
+        assertThat(m.update(0f, Gear.D, gearInferred = true, nowMs = 44_000L)).isEqualTo(DrivingState.UNKNOWN)
+        assertThat(m.update(0f, Gear.D, gearInferred = true, nowMs = 49_000L)).isEqualTo(DrivingState.PARKED)
+        assertThat(m.update(null, Gear.UNKNOWN, gearInferred = false, nowMs = 65_000L)).isEqualTo(DrivingState.PARKED)
+    }
 }

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -27,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -64,6 +64,46 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
     val requestMediaProjectionConsent = LocalMediaProjectionRequester.current
     val projectionAutoOpenSignal = LocalProjectionAutoOpenSignal.current
 
+    // Live runtime permission snapshot + in-app permission requester (avoids forcing users into Xiaomi App Info).
+    var permissionsState by remember(context) { mutableStateOf(AppPermissionsState.from(context)) }
+    val requestedOnce = remember { mutableSetOf<String>() }
+    var pendingVoiceAfterMic by remember { mutableStateOf(false) }
+
+    val runtimePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        val updated = AppPermissionsState.from(context)
+        permissionsState = updated
+        viewModel.onResume()
+        if (pendingVoiceAfterMic) {
+            pendingVoiceAfterMic = false
+            if (updated.microphoneGranted) {
+                viewModel.onEvent(DashboardEvent.TriggerVoice)
+            }
+        }
+    }
+
+    val requestPermissionGroup: (PermissionGroup) -> Unit = { group ->
+        val current = AppPermissionsState.from(context)
+        permissionsState = current
+        val toRequest = AppPermissionsState.permissionsFor(group, current)
+        if (toRequest.isNotEmpty()) {
+            val activity = context.findActivity()
+            val allPermanentlyDenied = activity != null && toRequest.all { perm ->
+                perm in requestedOnce && !ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)
+            }
+            if (allPermanentlyDenied) {
+                openAppDetailsSettings(context)
+                viewModel.onEvent(
+                    DashboardEvent.ReportBackupMessage(context.getString(R.string.perm_banner_open_settings)),
+                )
+            } else {
+                requestedOnce.addAll(toRequest)
+                runtimePermissionLauncher.launch(toRequest)
+            }
+        }
+    }
+
     // Auto-open Mode B Projection Source when USB AOA accessory attach intent arrives.
     LaunchedEffect(projectionAutoOpenSignal, viewModel) {
         projectionAutoOpenSignal.collect { count ->
@@ -74,9 +114,10 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
     }
 
     // Refresh permissions / notification listener / cameras / plugins whenever returning from Android Settings.
-    DisposableEffect(lifecycleOwner, viewModel) {
+    DisposableEffect(lifecycleOwner, viewModel, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                permissionsState = AppPermissionsState.from(context)
                 viewModel.onResume()
             }
         }
@@ -171,8 +212,18 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
             DashboardScreen(
                 uiState = uiState,
                 layoutInfo = layoutInfo,
-                onEvent = viewModel::onEvent,
+                onEvent = { event ->
+                    if (event == DashboardEvent.TriggerVoice && !permissionsState.microphoneGranted) {
+                        pendingVoiceAfterMic = true
+                        requestPermissionGroup(PermissionGroup.MICROPHONE)
+                    } else {
+                        viewModel.onEvent(event)
+                    }
+                },
                 installedApps = installedApps,
+                permissions = permissionsState,
+                onRequestPermissions = requestPermissionGroup,
+                onOpenAppSettings = { openAppDetailsSettings(context) },
                 onLaunchApp = { pkg ->
                     runCatching {
                         val launch = context.packageManager.getLaunchIntentForPackage(pkg)
@@ -188,14 +239,7 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
                         }
                     }
                 },
-                onOpenNotificationAccess = {
-                    runCatching {
-                        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        context.startActivity(intent)
-                    }
-                },
+                onOpenNotificationAccess = { openNotificationListenerSettings(context) },
                 onRequestExportProfiles = {
                     exportLauncher.launch("driveos-profiles-backup.json")
                 },

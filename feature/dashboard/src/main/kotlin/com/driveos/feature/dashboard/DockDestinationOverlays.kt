@@ -109,6 +109,9 @@ internal fun DockOverlayContainer(
     layoutInfo: AdaptiveLayoutInfo,
     onEvent: (DashboardEvent) -> Unit,
     installedApps: List<LauncherAppItem>,
+    permissions: AppPermissionsState,
+    onRequestPermissions: (PermissionGroup) -> Unit,
+    onOpenAppSettings: () -> Unit,
     onLaunchApp: (String) -> Unit,
     onOpenNotificationAccess: () -> Unit,
     onRequestExportProfiles: () -> Unit,
@@ -196,7 +199,12 @@ internal fun DockOverlayContainer(
                             .weight(1f)
                             .fillMaxWidth(),
                     ) {
-                        CameraOverlayContent(uiState = uiState, onEvent = onEvent)
+                        CameraOverlayContent(
+                            uiState = uiState,
+                            permissions = permissions,
+                            onRequestPermissions = onRequestPermissions,
+                            onEvent = onEvent,
+                        )
                     }
                 } else {
                     Box(
@@ -206,16 +214,43 @@ internal fun DockOverlayContainer(
                             .verticalScroll(rememberScrollState()),
                     ) {
                         when (destination) {
-                            DockDestination.NAVIGATION -> NavigationOverlayContent(uiState, onEvent)
-                            DockDestination.MEDIA -> MediaOverlayContent(uiState, onEvent, onOpenNotificationAccess)
-                            DockDestination.PHONE -> PhoneOverlayContent(uiState, onEvent, onOpenNotificationAccess)
-                            DockDestination.VEHICLE -> VehicleOverlayContent(uiState, onEvent)
+                            DockDestination.NAVIGATION -> NavigationOverlayContent(
+                                uiState = uiState,
+                                permissions = permissions,
+                                onRequestPermissions = onRequestPermissions,
+                                onEvent = onEvent,
+                            )
+                            DockDestination.MEDIA -> MediaOverlayContent(
+                                uiState = uiState,
+                                permissions = permissions,
+                                onEvent = onEvent,
+                                onOpenNotificationAccess = onOpenNotificationAccess,
+                                onOpenAppSettings = onOpenAppSettings,
+                            )
+                            DockDestination.PHONE -> PhoneOverlayContent(
+                                uiState = uiState,
+                                permissions = permissions,
+                                onEvent = onEvent,
+                                onRequestPermissions = onRequestPermissions,
+                                onOpenNotificationAccess = onOpenNotificationAccess,
+                                onOpenAppSettings = onOpenAppSettings,
+                            )
+                            DockDestination.VEHICLE -> VehicleOverlayContent(
+                                uiState = uiState,
+                                permissions = permissions,
+                                onRequestPermissions = onRequestPermissions,
+                                onEvent = onEvent,
+                            )
                             DockDestination.CAMERA -> Unit
                             DockDestination.APPS -> AppsOverlayContent(uiState, installedApps, onLaunchApp)
                             DockDestination.SETTINGS -> SettingsOverlayContent(
                                 uiState = uiState,
                                 layoutInfo = layoutInfo,
+                                permissions = permissions,
                                 onEvent = onEvent,
+                                onRequestPermissions = onRequestPermissions,
+                                onOpenNotificationAccess = onOpenNotificationAccess,
+                                onOpenAppSettings = onOpenAppSettings,
                                 onRequestExportProfiles = onRequestExportProfiles,
                                 onRequestImportProfiles = onRequestImportProfiles,
                             )
@@ -233,6 +268,8 @@ internal fun DockOverlayContainer(
 @Composable
 private fun NavigationOverlayContent(
     uiState: DashboardUiState,
+    permissions: AppPermissionsState,
+    onRequestPermissions: (PermissionGroup) -> Unit,
     onEvent: (DashboardEvent) -> Unit,
 ) {
     val c = DriveTheme.colors
@@ -240,6 +277,15 @@ private fun NavigationOverlayContent(
     val maxItems = uiState.uxRestrictions.maxListItems
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (!permissions.locationGranted) {
+            PermissionPromptCard(
+                title = stringResource(R.string.perm_location_card_title),
+                body = stringResource(R.string.perm_location_card_body),
+                glyph = DriveGlyph.MY_LOCATION,
+                onRequest = { onRequestPermissions(PermissionGroup.LOCATION) },
+            )
+        }
+
         // Active route control
         val activeNav = uiState.navigation as? NavigationState.Active
         if (activeNav != null) {
@@ -521,8 +567,10 @@ private fun DestinationActionRow(
 @Composable
 private fun MediaOverlayContent(
     uiState: DashboardUiState,
+    permissions: AppPermissionsState,
     onEvent: (DashboardEvent) -> Unit,
     onOpenNotificationAccess: () -> Unit,
+    onOpenAppSettings: () -> Unit,
 ) {
     val c = DriveTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -541,12 +589,32 @@ private fun MediaOverlayContent(
                     style = DriveTheme.typography.label,
                     color = c.textSecondary,
                 )
-                DriveButton(
-                    text = stringResource(R.string.media_open_notif_settings),
-                    glyph = DriveGlyph.SETTINGS,
-                    style = DriveButtonStyle.PRIMARY,
-                    onClick = onOpenNotificationAccess,
-                )
+                if (permissions.isAndroid13Plus) {
+                    Text(
+                        stringResource(R.string.perm_restricted_hint_body),
+                        style = DriveTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (permissions.isAndroid13Plus) {
+                        DriveButton(
+                            text = stringResource(R.string.perm_action_open_app_info),
+                            glyph = DriveGlyph.SETTINGS,
+                            style = DriveButtonStyle.SECONDARY,
+                            onClick = onOpenAppSettings,
+                        )
+                    }
+                    DriveButton(
+                        text = stringResource(R.string.media_open_notif_settings),
+                        glyph = DriveGlyph.SETTINGS,
+                        style = DriveButtonStyle.PRIMARY,
+                        onClick = onOpenNotificationAccess,
+                    )
+                }
             }
         }
 
@@ -652,8 +720,11 @@ private fun MediaOverlayContent(
 @Composable
 private fun PhoneOverlayContent(
     uiState: DashboardUiState,
+    permissions: AppPermissionsState,
     onEvent: (DashboardEvent) -> Unit,
+    onRequestPermissions: (PermissionGroup) -> Unit,
     onOpenNotificationAccess: () -> Unit,
+    onOpenAppSettings: () -> Unit,
 ) {
     val c = DriveTheme.colors
     val isParked = uiState.uxRestrictions.settingsEditingAllowed
@@ -662,6 +733,15 @@ private fun PhoneOverlayContent(
     val quickReplyText = stringResource(R.string.phone_quick_reply_on_my_way)
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (!permissions.phoneAndContactsGranted) {
+            PermissionPromptCard(
+                title = stringResource(R.string.perm_phone_card_title),
+                body = stringResource(R.string.perm_phone_card_body),
+                glyph = DriveGlyph.PHONE,
+                onRequest = { onRequestPermissions(PermissionGroup.CONTACTS_AND_CALLS) },
+            )
+        }
+
         // Call state
         when (val call = uiState.callState) {
             is CallState.Ringing -> StatusCard(
@@ -773,12 +853,32 @@ private fun PhoneOverlayContent(
 
         SectionHeader(stringResource(R.string.dashboard_messages))
         if (!uiState.commsAccess.notificationAccessGranted) {
-            DriveButton(
-                text = stringResource(R.string.phone_enable_notif_access),
-                glyph = DriveGlyph.MESSAGE,
-                style = DriveButtonStyle.SECONDARY,
-                onClick = onOpenNotificationAccess,
-            )
+            if (permissions.isAndroid13Plus) {
+                Text(
+                    stringResource(R.string.perm_restricted_hint_body),
+                    style = DriveTheme.typography.labelSmall,
+                    color = c.textSecondary,
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (permissions.isAndroid13Plus) {
+                    DriveButton(
+                        text = stringResource(R.string.perm_action_open_app_info),
+                        glyph = DriveGlyph.SETTINGS,
+                        style = DriveButtonStyle.GHOST,
+                        onClick = onOpenAppSettings,
+                    )
+                }
+                DriveButton(
+                    text = stringResource(R.string.phone_enable_notif_access),
+                    glyph = DriveGlyph.MESSAGE,
+                    style = DriveButtonStyle.SECONDARY,
+                    onClick = onOpenNotificationAccess,
+                )
+            }
         }
         if (!uiState.uxRestrictions.keyboardAllowed) {
             LockoutNotice(stringResource(R.string.lockout_messages_hidden))
@@ -911,6 +1011,8 @@ private fun NotificationFilterControls(
 @Composable
 private fun VehicleOverlayContent(
     uiState: DashboardUiState,
+    permissions: AppPermissionsState,
+    onRequestPermissions: (PermissionGroup) -> Unit,
     onEvent: (DashboardEvent) -> Unit,
 ) {
     val c = DriveTheme.colors
@@ -966,10 +1068,25 @@ private fun VehicleOverlayContent(
                     text = stringResource(R.string.vehicle_obd_scan),
                     glyph = DriveGlyph.BLUETOOTH,
                     style = DriveButtonStyle.GHOST,
-                    onClick = { onEvent(DashboardEvent.RefreshObdDevices) },
+                    onClick = {
+                        if (!permissions.bluetoothGranted) {
+                            onRequestPermissions(PermissionGroup.BLUETOOTH)
+                        } else {
+                            onEvent(DashboardEvent.RefreshObdDevices)
+                        }
+                    },
                 )
             },
         )
+
+        if (!permissions.bluetoothGranted) {
+            PermissionPromptCard(
+                title = stringResource(R.string.perm_bluetooth_card_title),
+                body = stringResource(R.string.perm_bluetooth_card_body),
+                glyph = DriveGlyph.BLUETOOTH,
+                onRequest = { onRequestPermissions(PermissionGroup.BLUETOOTH) },
+            )
+        }
 
         when (val conn = uiState.obdConnection) {
             ObdConnectionState.Disconnected -> {
@@ -980,11 +1097,13 @@ private fun VehicleOverlayContent(
                 )
             }
             is ObdConnectionState.Unavailable -> {
-                StatusCard(
-                    title = stringResource(R.string.vehicle_obd_unavailable_title),
-                    body = conn.reason,
-                    accent = c.warning,
-                )
+                if (permissions.bluetoothGranted) {
+                    StatusCard(
+                        title = stringResource(R.string.vehicle_obd_unavailable_title),
+                        body = conn.reason,
+                        accent = c.warning,
+                    )
+                }
             }
             is ObdConnectionState.Connecting -> {
                 StatusCard(
@@ -1090,6 +1209,8 @@ private fun VehicleOverlayContent(
 @Composable
 private fun CameraOverlayContent(
     uiState: DashboardUiState,
+    permissions: AppPermissionsState,
+    onRequestPermissions: (PermissionGroup) -> Unit,
     onEvent: (DashboardEvent) -> Unit,
 ) {
     val c = DriveTheme.colors
@@ -1109,6 +1230,15 @@ private fun CameraOverlayContent(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (!permissions.cameraGranted) {
+            PermissionPromptCard(
+                title = stringResource(R.string.perm_camera_card_title),
+                body = stringResource(R.string.perm_camera_card_body),
+                glyph = DriveGlyph.CAMERA,
+                onRequest = { onRequestPermissions(PermissionGroup.CAMERA) },
+            )
+        }
+
         // Top camera control bar: source chips, guidelines toggle, Refresh Cameras, + RTSP
         Row(
             modifier = Modifier
@@ -1392,7 +1522,11 @@ private val AccentPalette = listOf(
 private fun SettingsOverlayContent(
     uiState: DashboardUiState,
     layoutInfo: AdaptiveLayoutInfo,
+    permissions: AppPermissionsState,
     onEvent: (DashboardEvent) -> Unit,
+    onRequestPermissions: (PermissionGroup) -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onOpenAppSettings: () -> Unit,
     onRequestExportProfiles: () -> Unit,
     onRequestImportProfiles: (ImportMode) -> Unit,
 ) {
@@ -1423,6 +1557,17 @@ private fun SettingsOverlayContent(
         if (!editable) {
             LockoutNotice(stringResource(R.string.lockout_settings_park))
         }
+
+        // In-App Permissions Hub (always active so permissions can be granted cleanly on-screen)
+        AppPermissionsSettingsSection(
+            uiState = uiState,
+            permissions = permissions,
+            onRequestPermissions = onRequestPermissions,
+            onOpenNotificationAccess = onOpenNotificationAccess,
+            onOpenAppSettings = onOpenAppSettings,
+        )
+
+        HairlineDivider()
 
         // Customize Dashboard Layout CTA
         DriveButton(
@@ -1928,6 +2073,200 @@ private fun ExternalWidgetsSettingsSection(
 }
 
 /* ------------------------------------ HELPERS ------------------------------------ */
+
+@Composable
+private fun PermissionPromptCard(
+    title: String,
+    body: String,
+    glyph: DriveGlyph,
+    onRequest: () -> Unit,
+) {
+    val c = DriveTheme.colors
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(DriveTheme.dimens.buttonShape)
+            .background(c.accent.copy(alpha = 0.14f))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            DriveIcon(glyph, contentDescription = null, tint = c.accent, size = 22.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+                Text(body, style = DriveTheme.typography.labelSmall, color = c.textSecondary)
+            }
+        }
+        DriveButton(
+            text = stringResource(R.string.perm_action_grant),
+            glyph = glyph,
+            style = DriveButtonStyle.PRIMARY,
+            onClick = onRequest,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppPermissionsSettingsSection(
+    uiState: DashboardUiState,
+    permissions: AppPermissionsState,
+    onRequestPermissions: (PermissionGroup) -> Unit,
+    onOpenNotificationAccess: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+) {
+    val c = DriveTheme.colors
+    val mediaGranted = uiState.mediaAccess == MediaAccessState.GRANTED
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionHeader(stringResource(R.string.settings_permissions_section))
+        Text(
+            text = if (permissions.allRuntimeGranted) {
+                stringResource(R.string.settings_permissions_all_ok)
+            } else {
+                stringResource(R.string.settings_permissions_missing_count, permissions.missingRuntimeCount)
+            },
+            style = DriveTheme.typography.label,
+            color = if (permissions.allRuntimeGranted) c.success else c.textSecondary,
+        )
+
+        if (!permissions.allRuntimeGranted) {
+            DriveButton(
+                text = stringResource(R.string.perm_action_request_all),
+                glyph = DriveGlyph.SETTINGS,
+                style = DriveButtonStyle.PRIMARY,
+                onClick = { onRequestPermissions(PermissionGroup.ALL_MISSING) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        PermissionStatusRow(
+            label = stringResource(R.string.perm_row_location),
+            granted = permissions.locationGranted,
+            onAction = { onRequestPermissions(PermissionGroup.LOCATION) },
+        )
+        PermissionStatusRow(
+            label = stringResource(R.string.perm_row_notifications),
+            granted = permissions.notificationsGranted,
+            onAction = { onRequestPermissions(PermissionGroup.NOTIFICATIONS) },
+        )
+        PermissionStatusRow(
+            label = stringResource(R.string.perm_row_camera),
+            granted = permissions.cameraGranted,
+            onAction = { onRequestPermissions(PermissionGroup.CAMERA) },
+        )
+        PermissionStatusRow(
+            label = stringResource(R.string.perm_row_bluetooth),
+            granted = permissions.bluetoothGranted,
+            onAction = { onRequestPermissions(PermissionGroup.BLUETOOTH) },
+        )
+        PermissionStatusRow(
+            label = stringResource(R.string.perm_row_phone),
+            granted = permissions.phoneAndContactsGranted,
+            onAction = { onRequestPermissions(PermissionGroup.CONTACTS_AND_CALLS) },
+        )
+        PermissionStatusRow(
+            label = stringResource(R.string.perm_row_microphone),
+            granted = permissions.microphoneGranted,
+            onAction = { onRequestPermissions(PermissionGroup.MICROPHONE) },
+        )
+        PermissionStatusRow(
+            label = stringResource(R.string.perm_row_media_access),
+            granted = mediaGranted,
+            actionLabel = stringResource(R.string.media_open_notif_settings),
+            onAction = onOpenNotificationAccess,
+        )
+
+        if (permissions.isAndroid13Plus && !mediaGranted) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(DriveTheme.dimens.buttonShape)
+                    .background(c.warning.copy(alpha = 0.12f))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(R.string.perm_restricted_hint_title),
+                    style = DriveTheme.typography.labelLarge,
+                    color = c.warning,
+                )
+                Text(
+                    stringResource(R.string.perm_restricted_hint_body),
+                    style = DriveTheme.typography.labelSmall,
+                    color = c.textSecondary,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    DriveButton(
+                        text = stringResource(R.string.perm_action_open_app_info),
+                        glyph = DriveGlyph.SETTINGS,
+                        style = DriveButtonStyle.SECONDARY,
+                        onClick = onOpenAppSettings,
+                    )
+                    DriveButton(
+                        text = stringResource(R.string.media_open_notif_settings),
+                        glyph = DriveGlyph.MESSAGE,
+                        style = DriveButtonStyle.GHOST,
+                        onClick = onOpenNotificationAccess,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionStatusRow(
+    label: String,
+    granted: Boolean,
+    onAction: () -> Unit,
+    actionLabel: String = stringResource(R.string.perm_action_grant),
+) {
+    val c = DriveTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(DriveTheme.dimens.buttonShape)
+            .background(c.activePill)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            AccentDot(color = if (granted) c.success else c.warning, size = 8.dp)
+            Text(
+                text = label,
+                style = DriveTheme.typography.labelLarge,
+                color = c.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        if (granted) {
+            Text(
+                text = stringResource(R.string.perm_action_granted),
+                style = DriveTheme.typography.labelSmall,
+                color = c.success,
+            )
+        } else {
+            DriveButton(
+                text = actionLabel,
+                style = DriveButtonStyle.SECONDARY,
+                onClick = onAction,
+            )
+        }
+    }
+}
 
 @Composable
 private fun LockoutNotice(message: String) {

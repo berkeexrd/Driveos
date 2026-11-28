@@ -366,4 +366,32 @@
     <string name="poi_parking">Otopark</string>
     <string name="poi_hospital">Hastane</string>
     <string name="poi_coffee">Kafe</string>
+
+    <!-- Uygulama İçi İzinler ve Kısıtlı Ayarlar Rehberi -->
+    <string name="perm_map_pill_location">GPS konum izni kapalı</string>
+    <string name="perm_action_grant">İzin Ver</string>
+    <string name="perm_action_granted">Verildi</string>
+    <string name="perm_action_open_app_info">Uygulama Bilgisi</string>
+    <string name="perm_action_request_all">Eksik İzinleri İste</string>
+    <string name="perm_location_card_title">Konum İzni Gerekli</string>
+    <string name="perm_location_card_body">Canlı hız, haritada konum takibi ve adım adım rota için GPS konum izni verin.</string>
+    <string name="perm_camera_card_title">Kamera İzni Gerekli</string>
+    <string name="perm_camera_card_body">Cihaz kamerasını veya arka araç kamerasını burada görmek için kamera izni verin.</string>
+    <string name="perm_bluetooth_card_title">Bluetooth İzni Gerekli</string>
+    <string name="perm_bluetooth_card_body">ELM327 OBD-II adaptörünü bulup bağlamak için yakındaki Bluetooth cihazlarına izin verin.</string>
+    <string name="perm_phone_card_title">Kişiler ve Arama İzni</string>
+    <string name="perm_phone_card_body">Favori kişileri göstermek ve tek dokunuşla aramak için Kişiler ve Telefon izni verin.</string>
+    <string name="perm_restricted_hint_title">Xiaomi / Android 13+ Kısıtlı Ayar</string>
+    <string name="perm_restricted_hint_body">APK dışarıdan yüklendiği için Android/Xiaomi bildirim erişimini kısıtlar. Önce Uygulama Bilgisi → \"Kısıtlı ayarlara izin ver\" seçeneğini açın, ardından Bildirim Erişimini etkinleştirin.</string>
+    <string name="perm_banner_open_settings">İzin sistem tarafından engellendi — Uygulama Bilgisi ekranı açıldı.</string>
+    <string name="settings_permissions_section">Uygulama İzinleri</string>
+    <string name="settings_permissions_all_ok">Tüm standart çalışma zamanı izinleri verildi.</string>
+    <string name="settings_permissions_missing_count">%1$d izin eksik — doğrudan ekrandan istemek için aşağıdaki düğmeye dokunun.</string>
+    <string name="perm_row_location">Konum (GPS ve Hız)</string>
+    <string name="perm_row_notifications">Navigasyon Bildirimleri</string>
+    <string name="perm_row_camera">Kamera (Araç Kamerası)</string>
+    <string name="perm_row_bluetooth">Bluetooth (OBD-II)</string>
+    <string name="perm_row_phone">Kişiler ve Hızlı Arama</string>
+    <string name="perm_row_microphone">Mikrofon (Sesli Komut)</string>
+    <string name="perm_row_media_access">Medya ve Mesaj Erişimi (Özel)</string>
 </resources>

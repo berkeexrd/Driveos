@@ -1,10 +1,13 @@
 package com.driveos.app.onboarding
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -38,22 +41,30 @@ import com.driveos.app.R
  * Non-blocking: always provides a "Skip for now" action so the dashboard remains immediately accessible
  * even if the driver declines optional permissions. Never shown while MOVING.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PermissionOnboardingSheet(
     locationGranted: Boolean,
+    notificationsGranted: Boolean,
+    extrasGranted: Boolean,
     notificationAccessGranted: Boolean,
+    onRequestAllRuntime: () -> Unit,
     onRequestLocation: () -> Unit,
     onRequestNotifications: () -> Unit,
+    onRequestExtras: () -> Unit,
     onOpenNotificationListener: () -> Unit,
+    onOpenAppSettings: () -> Unit,
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val surface = Color(0xEC14171C)
     val border = Color(0x1FFFFFFF)
     val accent = Color(0xFF4C8DFF)
+    val warning = Color(0xFFFFB020)
     val primary = Color(0xFFF4F6F8)
     val secondary = Color(0xFFC3CAD3)
     val muted = Color(0xFF8E97A3)
+    val hasMissingRuntime = !locationGranted || !notificationsGranted || !extrasGranted
 
     Box(
         modifier = modifier
@@ -70,7 +81,7 @@ internal fun PermissionOnboardingSheet(
                 .border(1.dp, border, RoundedCornerShape(24.dp))
                 .padding(24.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
                 text = stringResource(R.string.onboarding_welcome_title),
@@ -84,6 +95,23 @@ internal fun PermissionOnboardingSheet(
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
             )
+
+            if (hasMissingRuntime) {
+                Button(
+                    onClick = onRequestAllRuntime,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_action_grant_all),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
 
             PermissionRow(
                 title = stringResource(R.string.onboarding_location_title),
@@ -105,6 +133,44 @@ internal fun PermissionOnboardingSheet(
             )
 
             PermissionRow(
+                title = stringResource(R.string.onboarding_notif_title),
+                detail = if (notificationsGranted) {
+                    stringResource(R.string.onboarding_notif_granted_detail)
+                } else {
+                    stringResource(R.string.onboarding_notif_detail)
+                },
+                actionLabel = if (notificationsGranted) {
+                    stringResource(R.string.onboarding_action_granted)
+                } else {
+                    stringResource(R.string.onboarding_action_allow)
+                },
+                enabled = !notificationsGranted,
+                accent = accent,
+                primary = primary,
+                muted = muted,
+                onClick = onRequestNotifications,
+            )
+
+            PermissionRow(
+                title = stringResource(R.string.onboarding_extras_title),
+                detail = if (extrasGranted) {
+                    stringResource(R.string.onboarding_extras_granted_detail)
+                } else {
+                    stringResource(R.string.onboarding_extras_pending_detail)
+                },
+                actionLabel = if (extrasGranted) {
+                    stringResource(R.string.onboarding_action_granted)
+                } else {
+                    stringResource(R.string.onboarding_action_allow)
+                },
+                enabled = !extrasGranted,
+                accent = accent,
+                primary = primary,
+                muted = muted,
+                onClick = onRequestExtras,
+            )
+
+            PermissionRow(
                 title = stringResource(R.string.onboarding_media_title),
                 detail = if (notificationAccessGranted) {
                     stringResource(R.string.onboarding_media_granted_detail)
@@ -123,16 +189,50 @@ internal fun PermissionOnboardingSheet(
                 onClick = onOpenNotificationListener,
             )
 
-            PermissionRow(
-                title = stringResource(R.string.onboarding_notif_title),
-                detail = stringResource(R.string.onboarding_notif_detail),
-                actionLabel = stringResource(R.string.onboarding_action_allow),
-                enabled = true,
-                accent = accent,
-                primary = primary,
-                muted = muted,
-                onClick = onRequestNotifications,
-            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationAccessGranted) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0x1FFFB020))
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.onboarding_restricted_hint),
+                        color = warning,
+                        fontSize = 12.sp,
+                        lineHeight = 17.sp,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenAppSettings,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.heightIn(min = 42.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_action_app_info),
+                                color = primary,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenNotificationListener,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.heightIn(min = 42.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.onboarding_action_settings),
+                                color = accent,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 
@@ -143,7 +243,7 @@ internal fun PermissionOnboardingSheet(
             ) {
                 TextButton(
                     onClick = onContinue,
-                    modifier = Modifier.heightIn(min = 56.dp),
+                    modifier = Modifier.heightIn(min = 52.dp),
                 ) {
                     Text(text = stringResource(R.string.onboarding_skip), color = secondary, fontSize = 15.sp)
                 }
@@ -151,7 +251,7 @@ internal fun PermissionOnboardingSheet(
                     onClick = onContinue,
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
-                    modifier = Modifier.heightIn(min = 56.dp),
+                    modifier = Modifier.heightIn(min = 52.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.onboarding_open_dashboard),

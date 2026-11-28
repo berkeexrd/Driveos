@@ -20,6 +20,13 @@
     <string name="onboarding_media_pending_detail">Optional special access in Android Settings. Nothing is stored or uploaded.</string>
     <string name="onboarding_notif_title">Navigation Notifications</string>
     <string name="onboarding_notif_detail">Shows ongoing turn-by-turn status while active guidance is running.</string>
+    <string name="onboarding_notif_granted_detail">Granted — active route alerts ready.</string>
+    <string name="onboarding_extras_title">Driving Hardware (Camera, Bluetooth OBD, Phone, Mic)</string>
+    <string name="onboarding_extras_pending_detail">Optional permissions for dashcam, OBD-II adapter, quick calls, and voice commands.</string>
+    <string name="onboarding_extras_granted_detail">Granted — camera, OBD, calls, and voice ready.</string>
+    <string name="onboarding_restricted_hint">Xiaomi / Android 13+: If Notification Access says \"Restricted setting\", tap App Info → \"Allow restricted settings\" first, then tap Settings.</string>
+    <string name="onboarding_action_app_info">App Info</string>
+    <string name="onboarding_action_grant_all">Allow All Permissions</string>
     <string name="onboarding_action_granted">Granted</string>
     <string name="onboarding_action_allow">Allow</string>
     <string name="onboarding_action_enabled">Enabled</string>

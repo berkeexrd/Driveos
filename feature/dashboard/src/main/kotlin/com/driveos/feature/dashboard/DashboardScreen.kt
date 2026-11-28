@@ -109,6 +109,9 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     useLiteMapRenderer: Boolean = uiState.isLiteMode,
     installedApps: List<LauncherAppItem> = emptyList(),
+    permissions: AppPermissionsState = AppPermissionsState.AllGranted,
+    onRequestPermissions: (PermissionGroup) -> Unit = {},
+    onOpenAppSettings: () -> Unit = {},
     onLaunchApp: (String) -> Unit = {},
     onOpenNotificationAccess: () -> Unit = {},
     onRequestExportProfiles: () -> Unit = {},
@@ -293,6 +296,19 @@ fun DashboardScreen(
                             )
                         }
 
+                        // Floating 1-tap GPS permission prompt when location access has not been granted yet.
+                        if (!permissions.locationGranted &&
+                            uiState.overlay.activeDockOverlay == null &&
+                            !uiState.overlay.isCustomizingLayout
+                        ) {
+                            LocationPermissionPill(
+                                onRequestLocation = { onRequestPermissions(PermissionGroup.LOCATION) },
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = if (isPhonePortrait) 78.dp else 56.dp),
+                            )
+                        }
+
                         // Overspeed visual alert banner (essential widget).
                         if (uiState.overspeedAlert.isOverspeed) {
                             OverspeedAlertBanner(
@@ -312,6 +328,9 @@ fun DashboardScreen(
                                 layoutInfo = layoutInfo,
                                 onEvent = onEvent,
                                 installedApps = installedApps,
+                                permissions = permissions,
+                                onRequestPermissions = onRequestPermissions,
+                                onOpenAppSettings = onOpenAppSettings,
                                 onLaunchApp = onLaunchApp,
                                 onOpenNotificationAccess = onOpenNotificationAccess,
                                 onRequestExportProfiles = onRequestExportProfiles,
@@ -2235,5 +2254,48 @@ private fun AdaptiveDock(
             onLongPress = onLongPress,
             modifier = modifier,
         )
+    }
+}
+
+@Composable
+private fun LocationPermissionPill(
+    onRequestLocation: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = DriveTheme.colors
+    Row(
+        modifier = modifier
+            .glassSurface(CircleShape)
+            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        DriveIcon(DriveGlyph.MY_LOCATION, contentDescription = null, tint = c.warning, size = 18.dp)
+        Text(
+            text = stringResource(R.string.perm_map_pill_location),
+            style = DriveTheme.typography.labelLarge,
+            color = c.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(c.accent)
+                .driveFocusable(
+                    CircleShape,
+                    onClickLabel = stringResource(R.string.perm_action_grant),
+                    onClick = onRequestLocation,
+                )
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.perm_action_grant),
+                style = DriveTheme.typography.labelLarge,
+                color = Color.White,
+                maxLines = 1,
+            )
+        }
     }
 }

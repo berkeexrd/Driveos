@@ -144,7 +144,7 @@ class PerformanceMonitorImpl @Inject constructor(
             val h = runCatching { pm.getThermalHeadroom(HEADROOM_FORECAST_S) }.getOrDefault(Float.NaN)
             emit(
                 when {
-                    h.isNaN() -> ThermalLevel.NONE
+                    !h.isFinite() || h < 0f -> ThermalLevel.NONE
                     h >= 1.0f -> ThermalLevel.SEVERE
                     h >= 0.85f -> ThermalLevel.MODERATE
                     else -> ThermalLevel.NONE

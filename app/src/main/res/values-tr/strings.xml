@@ -20,6 +20,13 @@
     <string name="onboarding_media_pending_detail">Android Ayarları\'nda isteğe bağlı özel erişim. Hiçbir veri saklanmaz veya yüklenmez.</string>
     <string name="onboarding_notif_title">Navigasyon Bildirimleri</string>
     <string name="onboarding_notif_detail">Aktif yönlendirme sırasında adım adım rota durumunu gösterir.</string>
+    <string name="onboarding_notif_granted_detail">İzin verildi — aktif rota bildirimleri hazır.</string>
+    <string name="onboarding_extras_title">Sürüş Donanımı (Kamera, Bluetooth OBD, Telefon, Mikrofon)</string>
+    <string name="onboarding_extras_pending_detail">Araç kamerası, OBD-II, hızlı arama ve sesli komutlar için isteğe bağlı izinler.</string>
+    <string name="onboarding_extras_granted_detail">İzin verildi — kamera, OBD, arama ve sesli komut hazır.</string>
+    <string name="onboarding_restricted_hint">Xiaomi / Android 13+: Bildirim erişiminde \"Kısıtlı ayar\" uyarısı çıkarsa önce Uygulama Bilgisi → \"Kısıtlı ayarlara izin ver\" seçeneğini açın, ardından Ayarlar\'a dokunun.</string>
+    <string name="onboarding_action_app_info">Uygulama Bilgisi</string>
+    <string name="onboarding_action_grant_all">Tüm İzinleri İste</string>
     <string name="onboarding_action_granted">Verildi</string>
     <string name="onboarding_action_allow">İzin Ver</string>
     <string name="onboarding_action_enabled">Etkin</string>

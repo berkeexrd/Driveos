@@ -358,6 +358,10 @@ class DashboardViewModel @Inject constructor(
         cameraRepository.refreshCameras()
         externalWidgetRepository.refreshPlugins()
         refreshInstalledNavApps()
+        viewModelScope.launch {
+            val devices = runCatching { obdRepository.availableDevices() }.getOrDefault(emptyList())
+            overlayState.update { it.copy(availableObdDevices = devices) }
+        }
     }
 
     suspend fun exportProfilesJson(): String = profileRepository.exportJson()

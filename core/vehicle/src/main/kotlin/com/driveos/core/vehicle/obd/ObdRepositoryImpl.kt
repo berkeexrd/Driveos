@@ -123,6 +123,9 @@ class ObdRepositoryImpl internal constructor(
         }
         val adapter = bluetoothAdapter()
         if (adapter != null && hasBluetoothConnectPermission()) {
+            if (_connectionState.value is ObdConnectionState.Unavailable) {
+                _connectionState.value = ObdConnectionState.Disconnected
+            }
             val bonded = runCatching { adapter.bondedDevices }.getOrNull().orEmpty()
             bonded.sortedByDescending { isLikelyObdName(it.name) }.forEach { dev ->
                 val address = dev.address ?: return@forEach
