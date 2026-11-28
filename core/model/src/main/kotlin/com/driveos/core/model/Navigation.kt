@@ -82,7 +82,7 @@ data class QuickDestinationEta(
 enum class NavApp(val packageNames: List<String>) {
     GOOGLE_MAPS(listOf("com.google.android.apps.maps")),
     WAZE(listOf("com.waze")),
-    YANDEX_NAVI(listOf("ru.yandex.yandexnavi")),
+    YANDEX_NAVI(listOf("ru.yandex.yandexnavi", "ru.yandex.yandexmaps")),
     OSMAND(listOf("net.osmand.plus", "net.osmand")),
 
     /** DriveOS's own MapLibre map + routing. */

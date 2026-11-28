@@ -31,6 +31,7 @@ import com.driveos.core.map.MapCameraMode
 import com.driveos.core.map.MapDimens
 import com.driveos.core.map.MapSafeMargins
 import com.driveos.core.map.settings.MapEndpoints
+import com.driveos.core.map.settings.MapStylePreset
 import com.driveos.core.map.settings.SharedPrefsMapServiceSettings
 import com.driveos.core.model.GeoPoint
 import com.driveos.core.model.Route
@@ -83,8 +84,8 @@ internal object MapLibreSupport {
  * Interactive 3D MapLibre GL renderer hosted via [AndroidView] in TextureView mode (`textureMode = true`):
  * - TextureView composites cleanly in exact Compose z-order without SurfaceView hole-punching, and is NEVER
  *   wrapped in Compose `GraphicsLayer.record` (`glassBackdropSource`) so GPU frames always reach the display.
- * - Loads DriveOS-owned 3D automotive dark (`style_dark.json`) or day (`style_day.json`) styles with 3D buildings,
- *   road casings, highway shields, POIs, and OpenFreeMap glyphs.
+ * - Loads DriveOS-owned 3D styles (`style_dark.json`, `style_day.json`, `style_satellite.json`) with 3D buildings,
+ *   OpenFreeMap POI sprites, highway shields, Turkish labels, and real satellite imagery in Hybrid mode.
  * - Draws a 3-layer glowing route ribbon (outer accent glow + `#0F2A66` casing + crisp accent core),
  *   a destination teardrop pin, an optional user long-press dropped pin, and a crisp vehicle chevron puck.
  * - Full touch gesture support (pan/zoom/tilt/rotate/long-press) that automatically releases camera tracking into
@@ -114,10 +115,12 @@ internal fun MapLibreMapRenderer(
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var loadedStyle by remember { mutableStateOf<Style?>(null) }
-    var loadedNight by remember { mutableStateOf<Boolean?>(null) }
+    var loadedStyleAsset by remember { mutableStateOf<String?>(null) }
     var renderedAnyFrame by remember { mutableStateOf(false) }
     var hasSnappedToLocation by remember { mutableStateOf(false) }
     var lastHandledCommandId by remember { mutableLongStateOf(-1L) }
+
+    val targetStyleAsset = resolveStyleAsset(state.mapStyle, state.isNight)
 
     // Watchdog: if MapLibre fails to load style or render even 1 frame on an incompatible GPU/driver, fall back to Lite.
     LaunchedEffect(mapView, loadedStyle, renderedAnyFrame) {
@@ -197,11 +200,11 @@ internal fun MapLibreMapRenderer(
         }
     }
 
-    // Reload style only when day/night switches (accent/route/pin updates happen in-place).
-    LaunchedEffect(mapLibreMap, state.isNight, tileJsonUrl) {
+    // Reload style immediately whenever mapStyle preset or day/night changes (accent/route/pin updates happen in-place).
+    LaunchedEffect(mapLibreMap, targetStyleAsset, tileJsonUrl) {
         val map = mapLibreMap ?: return@LaunchedEffect
-        if (loadedNight == state.isNight && loadedStyle != null) return@LaunchedEffect
-        val styleJson = loadStyleJson(context, state.isNight, tileJsonUrl)
+        if (loadedStyleAsset == targetStyleAsset && loadedStyle != null) return@LaunchedEffect
+        val styleJson = loadStyleJson(context, targetStyleAsset, tileJsonUrl)
         if (styleJson == null) {
             onFallbackToLite()
             return@LaunchedEffect
@@ -209,7 +212,7 @@ internal fun MapLibreMapRenderer(
         map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
             installOverlayLayers(style, state.accentArgb, density)
             loadedStyle = style
-            loadedNight = state.isNight
+            loadedStyleAsset = targetStyleAsset
             updateRouteAndDestination(style, state.route, state.accentArgb, density)
             updateDroppedPinLayer(style, state.droppedPin)
             updateVehicleLayer(style, state.vehicle?.location, state.vehicle?.headingDeg, state.accentArgb, density)
@@ -339,9 +342,6 @@ internal fun MapLibreMapRenderer(
                     mv.addOnDidFinishRenderingFrameListener { _, _, _ ->
                         renderedAnyFrame = true
                     }
-                    mv.addOnDidFailLoadingMapListener {
-                        if (loadedStyle == null) onFallbackToLite()
-                    }
                     mv.getMapAsync { map ->
                         map.uiSettings.apply {
                             isAttributionEnabled = true
@@ -384,8 +384,8 @@ internal fun MapLibreMapRenderer(
 
 private const val DEFAULT_INITIAL_LAT = 41.0151
 private const val DEFAULT_INITIAL_LON = 28.9795
-private const val DEFAULT_INITIAL_ZOOM = 13.0
-private const val RENDER_WATCHDOG_MS = 5_000L
+private const val DEFAULT_INITIAL_ZOOM = 14.2
+private const val RENDER_WATCHDOG_MS = 12_000L
 
 private const val ROUTE_SOURCE_ID = "driveos-route-source"
 private const val ROUTE_GLOW_LAYER_ID = "driveos-route-glow"
@@ -403,8 +403,14 @@ private const val VEHICLE_ICON_ID = "driveos-vehicle-chevron"
 private const val ROUTE_CASING_COLOR = 0xFF0F2A66.toInt()
 private const val DROPPED_PIN_COLOR = 0xFFFF6B4A.toInt()
 
-private fun loadStyleJson(context: Context, isNight: Boolean, tileJsonUrl: String): String? = runCatching {
-    val asset = if (isNight) "map/style_dark.json" else "map/style_day.json"
+private fun resolveStyleAsset(style: MapStylePreset, isNight: Boolean): String = when (style) {
+    MapStylePreset.AUTO -> if (isNight) "map/style_dark.json" else "map/style_day.json"
+    MapStylePreset.BRIGHT -> "map/style_day.json"
+    MapStylePreset.DARK -> "map/style_dark.json"
+    MapStylePreset.SATELLITE -> "map/style_satellite.json"
+}
+
+private fun loadStyleJson(context: Context, asset: String, tileJsonUrl: String): String? = runCatching {
     val raw = context.assets.open(asset).bufferedReader().use { it.readText() }
     raw.replace(MapEndpoints.DEFAULT_TILEJSON_URL, tileJsonUrl)
 }.getOrNull()

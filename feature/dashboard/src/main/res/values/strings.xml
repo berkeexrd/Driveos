@@ -394,4 +394,14 @@
     <string name="perm_row_phone">Contacts &amp; Quick Calls</string>
     <string name="perm_row_microphone">Microphone (Voice Commands)</string>
     <string name="perm_row_media_access">Media &amp; Message Access (Special)</string>
+
+    <!-- Map Style Switcher & External Nav Clarification -->
+    <string name="map_style_layers_desc">Switch map style</string>
+    <string name="map_style_section_title">In-App Map Style</string>
+    <string name="map_style_section_hint">Changes the live DriveOS map immediately (Bright 3D, Dark 3D, or Satellite Hybrid).</string>
+    <string name="map_style_auto">Auto</string>
+    <string name="map_style_bright">Classic Bright</string>
+    <string name="map_style_dark">Dark 3D</string>
+    <string name="map_style_satellite">Satellite Hybrid</string>
+    <string name="settings_preferred_nav_app_hint">Choose whether starting a route stays inside DriveOS or opens Google Maps, Yandex, or Waze externally.</string>
 </resources>

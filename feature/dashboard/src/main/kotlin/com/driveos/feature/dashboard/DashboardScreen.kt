@@ -165,6 +165,7 @@ fun DashboardScreen(
                     uiState.overlay.mapCameraMode,
                     uiState.overlay.mapCameraCommand,
                     uiState.overlay.droppedPin?.point,
+                    uiState.overlay.mapStyle,
                     safeMargins,
                 ) {
                     DriveMapState(
@@ -182,6 +183,7 @@ fun DashboardScreen(
                         cameraCommand = uiState.overlay.mapCameraCommand,
                         droppedPin = uiState.overlay.droppedPin?.point,
                         safeMargins = safeMargins,
+                        mapStyle = uiState.overlay.mapStyle,
                     )
                 }
 
@@ -1755,130 +1757,200 @@ private fun MapControlStack(
     val is3d = cameraMode == MapCameraMode.FOLLOW_3D
     val isOverview = cameraMode == MapCameraMode.OVERVIEW
     val isDetached = cameraMode == MapCameraMode.FREE || cameraMode == MapCameraMode.OVERVIEW
+    val activeStyle = uiState.overlay.mapStyle
+    var showStylePicker by remember { mutableStateOf(false) }
 
-    Column(
+    Row(
         modifier = modifier.semantics { testTag = "map_control_stack" },
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Grouped Zoom +/- glass capsule
+        if (showStylePicker) {
+            Column(
+                modifier = Modifier
+                    .glassSurface(RoundedCornerShape(18.dp))
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                com.driveos.core.map.settings.MapStylePreset.entries.forEach { preset ->
+                    val selected = preset == activeStyle
+                    val chipShape = RoundedCornerShape(12.dp)
+                    Row(
+                        modifier = Modifier
+                            .clip(chipShape)
+                            .background(if (selected) c.accent.copy(alpha = 0.22f) else Color.Transparent)
+                            .driveFocusable(
+                                chipShape,
+                                onClickLabel = preset.localizedLabel(),
+                                onClick = {
+                                    onEvent(DashboardEvent.SetMapStyle(preset))
+                                    showStylePicker = false
+                                },
+                            )
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AccentDot(
+                            color = if (selected) c.accent else c.textMuted.copy(alpha = 0.4f),
+                            size = 7.dp,
+                        )
+                        Text(
+                            text = preset.localizedLabel(),
+                            style = DriveTheme.typography.labelLarge,
+                            color = if (selected) c.textPrimary else c.textSecondary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
         Column(
-            modifier = Modifier
-                .glassSurface(RoundedCornerShape(18.dp))
-                .width(btnSize),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(
+            // Grouped Zoom +/- glass capsule
+            Column(
                 modifier = Modifier
-                    .size(btnSize)
-                    .driveFocusable(
-                        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-                        onClick = { onEvent(DashboardEvent.MapZoomIn) },
-                        onClickLabel = stringResource(R.string.map_zoom_in_desc),
-                    ),
-                contentAlignment = Alignment.Center,
+                    .glassSurface(RoundedCornerShape(18.dp))
+                    .width(btnSize),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                DriveIcon(DriveGlyph.PLUS, contentDescription = stringResource(R.string.map_zoom_in_desc), tint = c.textPrimary, size = iconSize)
+                Box(
+                    modifier = Modifier
+                        .size(btnSize)
+                        .driveFocusable(
+                            RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+                            onClick = { onEvent(DashboardEvent.MapZoomIn) },
+                            onClickLabel = stringResource(R.string.map_zoom_in_desc),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DriveIcon(DriveGlyph.PLUS, contentDescription = stringResource(R.string.map_zoom_in_desc), tint = c.textPrimary, size = iconSize)
+                }
+                HairlineDivider(modifier = Modifier.padding(horizontal = 8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(btnSize)
+                        .driveFocusable(
+                            RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
+                            onClick = { onEvent(DashboardEvent.MapZoomOut) },
+                            onClickLabel = stringResource(R.string.map_zoom_out_desc),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DriveIcon(DriveGlyph.MINUS, contentDescription = stringResource(R.string.map_zoom_out_desc), tint = c.textPrimary, size = iconSize)
+                }
             }
-            HairlineDivider(modifier = Modifier.padding(horizontal = 8.dp))
-            Box(
-                modifier = Modifier
-                    .size(btnSize)
-                    .driveFocusable(
-                        RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp),
-                        onClick = { onEvent(DashboardEvent.MapZoomOut) },
-                        onClickLabel = stringResource(R.string.map_zoom_out_desc),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                DriveIcon(DriveGlyph.MINUS, contentDescription = stringResource(R.string.map_zoom_out_desc), tint = c.textPrimary, size = iconSize)
-            }
-        }
 
-        // 3D / 2D perspective toggle
-        Box(
-            modifier = Modifier
-                .size(btnSize)
-                .glassSurface(CircleShape)
-                .background(if (is3d) c.accent.copy(alpha = 0.22f) else Color.Transparent, CircleShape)
-                .driveFocusable(
-                    CircleShape,
-                    onClick = { onEvent(DashboardEvent.MapToggle3D) },
-                    onClickLabel = stringResource(R.string.map_toggle_3d_desc),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = if (is3d) stringResource(R.string.map_mode_3d) else stringResource(R.string.map_mode_2d),
-                style = DriveTheme.typography.labelSmall,
-                color = if (is3d) c.accent else c.textPrimary,
-                maxLines = 1,
-            )
-        }
-
-        // Route Overview toggle (only when actively navigating)
-        if (isNavigating) {
+            // 3D / 2D perspective toggle
             Box(
                 modifier = Modifier
                     .size(btnSize)
                     .glassSurface(CircleShape)
-                    .background(if (isOverview) c.accent else Color.Transparent, CircleShape)
+                    .background(if (is3d) c.accent.copy(alpha = 0.22f) else Color.Transparent, CircleShape)
                     .driveFocusable(
                         CircleShape,
-                        onClick = { onEvent(DashboardEvent.MapToggleOverview) },
-                        onClickLabel = stringResource(R.string.map_overview_desc),
+                        onClick = { onEvent(DashboardEvent.MapToggle3D) },
+                        onClickLabel = stringResource(R.string.map_toggle_3d_desc),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                DriveIcon(
-                    DriveGlyph.ROUTE_OVERVIEW,
-                    contentDescription = stringResource(R.string.map_overview_desc),
-                    tint = if (isOverview) c.onAccent else c.textPrimary,
-                    size = iconSize,
+                Text(
+                    text = if (is3d) stringResource(R.string.map_mode_3d) else stringResource(R.string.map_mode_2d),
+                    style = DriveTheme.typography.labelSmall,
+                    color = if (is3d) c.accent else c.textPrimary,
+                    maxLines = 1,
                 )
             }
-        }
 
-        // Recenter on vehicle button (accent-filled highlight whenever user panned away)
-        Box(
-            modifier = Modifier
-                .size(btnSize)
-                .glassSurface(CircleShape)
-                .background(if (isDetached) c.accent else Color.Transparent, CircleShape)
-                .driveFocusable(
-                    CircleShape,
-                    onClick = { onEvent(DashboardEvent.MapRecenter) },
-                    onClickLabel = stringResource(R.string.map_recenter_desc),
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            DriveIcon(
-                DriveGlyph.MY_LOCATION,
-                contentDescription = stringResource(R.string.map_recenter_desc),
-                tint = if (isDetached) c.onAccent else c.accent,
-                size = iconSize,
-            )
-        }
+            // Route Overview toggle (only when actively navigating)
+            if (isNavigating) {
+                Box(
+                    modifier = Modifier
+                        .size(btnSize)
+                        .glassSurface(CircleShape)
+                        .background(if (isOverview) c.accent else Color.Transparent, CircleShape)
+                        .driveFocusable(
+                            CircleShape,
+                            onClick = { onEvent(DashboardEvent.MapToggleOverview) },
+                            onClickLabel = stringResource(R.string.map_overview_desc),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DriveIcon(
+                        DriveGlyph.ROUTE_OVERVIEW,
+                        contentDescription = stringResource(R.string.map_overview_desc),
+                        tint = if (isOverview) c.onAccent else c.textPrimary,
+                        size = iconSize,
+                    )
+                }
+            }
 
-        // Quick Day/Night theme switch
-        if (showThemeToggle) {
+            // Recenter on vehicle button (accent-filled highlight whenever user panned away)
             Box(
                 modifier = Modifier
                     .size(btnSize)
                     .glassSurface(CircleShape)
+                    .background(if (isDetached) c.accent else Color.Transparent, CircleShape)
                     .driveFocusable(
                         CircleShape,
-                        onClick = { onEvent(DashboardEvent.ToggleDayNight) },
-                        onClickLabel = stringResource(R.string.map_toggle_theme_desc),
+                        onClick = { onEvent(DashboardEvent.MapRecenter) },
+                        onClickLabel = stringResource(R.string.map_recenter_desc),
                     ),
                 contentAlignment = Alignment.Center,
             ) {
                 DriveIcon(
-                    glyph = if (uiState.isNight) DriveGlyph.SUN else DriveGlyph.MOON,
-                    contentDescription = stringResource(R.string.map_toggle_theme_desc),
-                    tint = c.textSecondary,
+                    DriveGlyph.MY_LOCATION,
+                    contentDescription = stringResource(R.string.map_recenter_desc),
+                    tint = if (isDetached) c.onAccent else c.accent,
                     size = iconSize,
                 )
+            }
+
+            // Quick Map Style / Layers button (Auto · Classic Bright · Dark 3D · Satellite Hybrid)
+            val layersHighlighted = showStylePicker || activeStyle != com.driveos.core.map.settings.MapStylePreset.AUTO
+            Box(
+                modifier = Modifier
+                    .size(btnSize)
+                    .glassSurface(CircleShape)
+                    .background(if (layersHighlighted) c.accent.copy(alpha = 0.22f) else Color.Transparent, CircleShape)
+                    .driveFocusable(
+                        CircleShape,
+                        onClick = { showStylePicker = !showStylePicker },
+                        onClickLabel = stringResource(R.string.map_style_layers_desc),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                DriveIcon(
+                    glyph = DriveGlyph.LAYERS,
+                    contentDescription = stringResource(R.string.map_style_layers_desc),
+                    tint = if (layersHighlighted) c.accent else c.textPrimary,
+                    size = iconSize,
+                )
+            }
+
+            // Quick Day/Night theme switch
+            if (showThemeToggle) {
+                Box(
+                    modifier = Modifier
+                        .size(btnSize)
+                        .glassSurface(CircleShape)
+                        .driveFocusable(
+                            CircleShape,
+                            onClick = { onEvent(DashboardEvent.ToggleDayNight) },
+                            onClickLabel = stringResource(R.string.map_toggle_theme_desc),
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    DriveIcon(
+                        glyph = if (uiState.isNight) DriveGlyph.SUN else DriveGlyph.MOON,
+                        contentDescription = stringResource(R.string.map_toggle_theme_desc),
+                        tint = c.textSecondary,
+                        size = iconSize,
+                    )
+                }
             }
         }
     }

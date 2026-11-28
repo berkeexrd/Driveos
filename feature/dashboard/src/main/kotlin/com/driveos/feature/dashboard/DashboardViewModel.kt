@@ -86,10 +86,13 @@ class DashboardViewModel @Inject constructor(
     private val drivingStateRepository: DrivingStateRepository,
     private val voiceAssistant: VoiceAssistant,
     private val vehicleInputDispatcher: VehicleInputDispatcher,
+    private val mapServiceSettings: com.driveos.core.map.settings.MapServiceSettings,
     private val clock: DriveClock,
 ) : ViewModel() {
 
-    private val overlayState = MutableStateFlow(DashboardOverlayState())
+    private val overlayState = MutableStateFlow(
+        DashboardOverlayState(mapStyle = mapServiceSettings.endpoints.value.mapStyle),
+    )
     private val artworkFlow = MutableStateFlow<ImageBitmap?>(null)
     private var previousOverlayBeforeReverse: DockDestination? = null
     private var reverseOverlayActive: Boolean = false
@@ -259,6 +262,18 @@ class DashboardViewModel @Inject constructor(
         observeMediaArtwork()
         observeVehicleInputActions()
         observeReverseCameraTrigger()
+        observeMapStyle()
+    }
+
+    private fun observeMapStyle() {
+        viewModelScope.launch {
+            mapServiceSettings.endpoints
+                .map { it.mapStyle }
+                .distinctUntilChanged()
+                .collect { style ->
+                    overlayState.update { it.copy(mapStyle = style) }
+                }
+        }
     }
 
     private fun refreshInstalledNavApps() {
@@ -467,6 +482,17 @@ class DashboardViewModel @Inject constructor(
             DashboardEvent.ToggleDayNight -> viewModelScope.launch {
                 val nextMode = if (uiState.value.isNight) DayNightMode.DAY else DayNightMode.NIGHT
                 settingsRepository.updateTheme { it.copy(dayNightMode = nextMode) }
+                val curStyle = overlayState.value.mapStyle
+                if (curStyle == com.driveos.core.map.settings.MapStylePreset.BRIGHT ||
+                    curStyle == com.driveos.core.map.settings.MapStylePreset.DARK
+                ) {
+                    mapServiceSettings.update { it.copy(mapStyle = com.driveos.core.map.settings.MapStylePreset.AUTO) }
+                    overlayState.update { it.copy(mapStyle = com.driveos.core.map.settings.MapStylePreset.AUTO) }
+                }
+            }
+            is DashboardEvent.SetMapStyle -> {
+                mapServiceSettings.update { it.copy(mapStyle = event.style) }
+                overlayState.update { it.copy(mapStyle = event.style) }
             }
 
             is DashboardEvent.SendMediaCommand -> viewModelScope.launch {

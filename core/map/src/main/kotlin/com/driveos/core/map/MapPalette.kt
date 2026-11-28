@@ -2,10 +2,11 @@ package com.driveos.core.map
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.driveos.core.map.settings.MapStylePreset
 
 /**
  * Map color tokens (ADR-009). Kept local to :core:map so the map does not depend on :core:designsystem.
- * Provides crisp dark automotive cartography and daylight equivalents with road casings for depth.
+ * Provides crisp dark automotive cartography, bright Google/Yandex-style daylight, and satellite-inspired fallback.
  */
 @Immutable
 internal data class MapPalette(
@@ -18,6 +19,9 @@ internal data class MapPalette(
     val water: Color,
     val park: Color,
     val label: Color,
+    val labelMajor: Color,
+    val labelWater: Color,
+    val labelHalo: Color,
     val routeCasing: Color,
     val chevron: Color,
     val chevronOutline: Color,
@@ -32,28 +36,57 @@ internal data class MapPalette(
             roadCasing = Color(0xFF101824),
             water = Color(0xFF0A223D),
             park = Color(0xFF122B20),
-            label = Color(0xFF9EB0C5),
+            label = Color(0xFFC2D0E3),
+            labelMajor = Color(0xFFF0F5FC),
+            labelWater = Color(0xFF6BAEEB),
+            labelHalo = Color(0xEB0A0F17),
             routeCasing = Color(0xFF0F2A66),
             chevron = Color(0xFFFFFFFF),
             chevronOutline = Color(0xCC0C0F13),
         )
 
         val Day = MapPalette(
-            background = Color(0xFFEDF1F6),
-            building = Color(0xFFD5DFEC),
+            background = Color(0xFFF3F2EE),
+            building = Color(0xFFDEDAD1),
             minorRoad = Color(0xFFFFFFFF),
-            midRoad = Color(0xFFFFFFFF),
-            majorRoad = Color(0xFFF6C66A),
-            roadCasing = Color(0xFFCBD5E1),
-            water = Color(0xFF9AC7EC),
-            park = Color(0xFFC2E3C5),
-            label = Color(0xFF475569),
+            midRoad = Color(0xFFFFF6D1),
+            majorRoad = Color(0xFFFFB84D),
+            roadCasing = Color(0xFFD4C6A1),
+            water = Color(0xFF9BC8F7),
+            park = Color(0xFFC3E4BA),
+            label = Color(0xFF334155),
+            labelMajor = Color(0xFF0F172A),
+            labelWater = Color(0xFF2465A3),
+            labelHalo = Color(0xF0FFFFFF),
             routeCasing = Color(0xFF0F2A66),
             chevron = Color(0xFFFFFFFF),
             chevronOutline = Color(0xCC0F2A66),
         )
 
-        fun of(isNight: Boolean): MapPalette = if (isNight) Night else Day
+        val SatelliteFallback = MapPalette(
+            background = Color(0xFF18241C),
+            building = Color(0xFF28352C),
+            minorRoad = Color(0x99FFFFFF),
+            midRoad = Color(0xCCFFF6CC),
+            majorRoad = Color(0xE6FFAE42),
+            roadCasing = Color(0x990A1018),
+            water = Color(0xFF0B2846),
+            park = Color(0xFF1E3A26),
+            label = Color(0xFFF1F5F9),
+            labelMajor = Color(0xFFFFFFFF),
+            labelWater = Color(0xFF9BD2FF),
+            labelHalo = Color(0xF0050A12),
+            routeCasing = Color(0xFF0F2A66),
+            chevron = Color(0xFFFFFFFF),
+            chevronOutline = Color(0xCC0C0F13),
+        )
+
+        fun of(isNight: Boolean, style: MapStylePreset = MapStylePreset.AUTO): MapPalette = when (style) {
+            MapStylePreset.AUTO -> if (isNight) Night else Day
+            MapStylePreset.BRIGHT -> Day
+            MapStylePreset.DARK -> Night
+            MapStylePreset.SATELLITE -> SatelliteFallback
+        }
     }
 }
 

@@ -1,12 +1,13 @@
 {
   "version": 8,
-  "name": "DriveOS Day 3D",
+  "name": "DriveOS Classic Bright 3D",
+  "sprite": "https://tiles.openfreemap.org/sprites/ofm_f384/ofm",
   "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   "light": {
     "anchor": "viewport",
-    "color": "#FFFFFF",
-    "intensity": 0.45,
-    "position": [1.3, 195, 45]
+    "color": "#FFFDF8",
+    "intensity": 0.32,
+    "position": [1.2, 200, 48]
   },
   "sources": {
     "openmaptiles": {
@@ -19,7 +20,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#EDF1F6"
+        "background-color": "#F3F2EE"
       }
     },
     {
@@ -30,8 +31,8 @@
       "minzoom": 10,
       "filter": ["in", "class", "residential", "suburb", "neighbourhood"],
       "paint": {
-        "fill-color": "#E5EBF3",
-        "fill-opacity": 0.7
+        "fill-color": "#ECEAE4",
+        "fill-opacity": 0.78
       }
     },
     {
@@ -42,8 +43,8 @@
       "minzoom": 11,
       "filter": ["in", "class", "commercial", "industrial", "retail", "hospital", "school", "university"],
       "paint": {
-        "fill-color": "#E4E4EE",
-        "fill-opacity": 0.65
+        "fill-color": "#F6E9D8",
+        "fill-opacity": 0.72
       }
     },
     {
@@ -53,7 +54,7 @@
       "source-layer": "landcover",
       "filter": ["in", "class", "grass", "wood", "forest", "wetland"],
       "paint": {
-        "fill-color": "#C5E4C8",
+        "fill-color": "#CBE8C1",
         "fill-opacity": 0.9
       }
     },
@@ -63,8 +64,8 @@
       "source": "openmaptiles",
       "source-layer": "park",
       "paint": {
-        "fill-color": "#BCE0BF",
-        "fill-opacity": 0.94
+        "fill-color": "#BFE3B4",
+        "fill-opacity": 0.92
       }
     },
     {
@@ -73,7 +74,7 @@
       "source": "openmaptiles",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#9AC7EC"
+        "fill-color": "#9BC8F7"
       }
     },
     {
@@ -82,8 +83,8 @@
       "source": "openmaptiles",
       "source-layer": "waterway",
       "paint": {
-        "line-color": "#8EBEE8",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 0.9, 16, 4.5]
+        "line-color": "#82B7F2",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 8, 1.0, 16, 4.5]
       }
     },
     {
@@ -94,8 +95,8 @@
       "minzoom": 10,
       "filter": ["==", "$type", "Polygon"],
       "paint": {
-        "fill-color": "#DCE2EC",
-        "fill-opacity": 0.85
+        "fill-color": "#E2E6EC",
+        "fill-opacity": 0.88
       }
     },
     {
@@ -106,7 +107,7 @@
       "minzoom": 10,
       "filter": ["in", "class", "runway", "taxiway"],
       "paint": {
-        "line-color": "#C4CFDE",
+        "line-color": "#C4CCD6",
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 10, 2, 15, 14]
       }
     },
@@ -117,8 +118,8 @@
       "source-layer": "boundary",
       "filter": ["<=", "admin_level", 4],
       "paint": {
-        "line-color": "#9AA8BC",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.9, 10, 1.8],
+        "line-color": "#9EA9B8",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.8, 10, 1.8],
         "line-dasharray": [4, 2]
       }
     },
@@ -130,8 +131,8 @@
       "minzoom": 13,
       "maxzoom": 15,
       "paint": {
-        "fill-color": "#D4DCE8",
-        "fill-outline-color": "#BDC9D9",
+        "fill-color": "#E2DED6",
+        "fill-outline-color": "#CFCBC1",
         "fill-opacity": ["interpolate", ["linear"], ["zoom"], 13, 0.55, 14.2, 0.9, 14.8, 0.0]
       }
     },
@@ -147,7 +148,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#B8C4D4",
+        "line-color": "#D4DCE6",
         "line-dasharray": [3, 2],
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 11, 2.0, 16, 7.0]
       }
@@ -157,12 +158,12 @@
       "type": "line",
       "source": "openmaptiles",
       "source-layer": "transportation",
-      "minzoom": 12,
-      "filter": ["==", "class", "rail"],
+      "minzoom": 11,
+      "filter": ["in", "class", "rail", "transit"],
       "paint": {
-        "line-color": "#A9B5C6",
-        "line-dasharray": [4, 4],
-        "line-width": ["interpolate", ["linear"], ["zoom"], 12, 1.0, 16, 2.2]
+        "line-color": "#A9B4C2",
+        "line-dasharray": [4, 3],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 11, 1.0, 16, 2.4]
       }
     },
     {
@@ -177,7 +178,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#D2DCE8",
+        "line-color": "#D5D9E0",
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 13, 2.6, 15, 5.2, 18, 12.5]
       }
     },
@@ -209,7 +210,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#C8D3E2",
+        "line-color": "#D4C6A1",
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 10, 2.4, 14, 6.4, 18, 16.5]
       }
     },
@@ -225,7 +226,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#FFFFFF",
+        "line-color": "#FFF6D1",
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 9, 1.3, 14, 4.8, 18, 13.8]
       }
     },
@@ -241,7 +242,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#D4AE5E",
+        "line-color": "#E0A628",
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 8, 2.6, 13, 6.8, 16, 12.2, 18, 20.5]
       }
     },
@@ -257,7 +258,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#FCE29C",
+        "line-color": "#FFD768",
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 6, 1.2, 13, 4.8, 16, 9.4, 18, 17.2]
       }
     },
@@ -273,7 +274,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#CC8E36",
+        "line-color": "#D97814",
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 4, 2.2, 10, 5.2, 14, 9.6, 16, 14.5, 18, 23.0]
       }
     },
@@ -289,7 +290,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#F7C466",
+        "line-color": "#FFAE42",
         "line-width": ["interpolate", ["exponential", 1.5], ["zoom"], 4, 1.4, 10, 3.4, 14, 6.8, 16, 11.2, 18, 19.2]
       }
     },
@@ -298,12 +299,32 @@
       "type": "fill-extrusion",
       "source": "openmaptiles",
       "source-layer": "building",
-      "minzoom": 14.2,
+      "minzoom": 14,
+      "filter": ["!", ["has", "hide_3d"]],
       "paint": {
-        "fill-extrusion-color": "#D4DFEC",
-        "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14.2, 0, 15.0, ["coalesce", ["get", "render_height"], 10]],
+        "fill-extrusion-color": "#DEDAD1",
+        "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 14.8, ["coalesce", ["get", "render_height"], 10]],
         "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-        "fill-extrusion-opacity": 0.84
+        "fill-extrusion-opacity": 0.78
+      }
+    },
+    {
+      "id": "water-label",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "water_name",
+      "minzoom": 5,
+      "layout": {
+        "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
+        "text-font": ["Noto Sans Italic"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 11, 13, 14],
+        "text-letter-spacing": 0.12,
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#2869A8",
+        "text-halo-color": "#DCEEFF",
+        "text-halo-width": 1.8
       }
     },
     {
@@ -311,95 +332,253 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "transportation_name",
-      "minzoom": 7,
+      "minzoom": 6,
       "filter": ["all", ["in", "class", "motorway", "trunk", "primary"], ["has", "ref"]],
       "layout": {
         "symbol-placement": "line",
-        "symbol-spacing": 320,
+        "symbol-spacing": 260,
         "text-field": ["get", "ref"],
-        "text-font": ["Noto Sans Regular"],
+        "text-font": ["Noto Sans Bold"],
         "text-size": 11,
         "text-rotation-alignment": "viewport"
       },
       "paint": {
         "text-color": "#FFFFFF",
-        "text-halo-color": "#2A68C8",
-        "text-halo-width": 2.6
+        "text-halo-color": "#1E6633",
+        "text-halo-width": 3.0
       }
     },
     {
-      "id": "road-label",
+      "id": "road-label-major",
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "transportation_name",
-      "minzoom": 13,
+      "minzoom": 10,
+      "filter": ["in", "class", "motorway", "trunk", "primary", "secondary"],
       "layout": {
         "symbol-placement": "line",
-        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name"]],
-        "text-font": ["Noto Sans Regular"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 13, 11, 17, 13.5],
-        "text-max-angle": 30
-      },
-      "paint": {
-        "text-color": "#334155",
-        "text-halo-color": "#FFFFFF",
-        "text-halo-width": 1.6
-      }
-    },
-    {
-      "id": "poi-label",
-      "type": "symbol",
-      "source": "openmaptiles",
-      "source-layer": "poi",
-      "minzoom": 14,
-      "filter": ["in", "class", "fuel", "parking", "hospital", "cafe", "restaurant", "fast_food", "pharmacy", "supermarket", "lodging", "airport", "railway", "bus"],
-      "layout": {
-        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name"]],
-        "text-font": ["Noto Sans Regular"],
-        "text-size": 11,
-        "text-max-width": 8,
-        "text-optional": true
-      },
-      "paint": {
-        "text-color": "#2B5B99",
-        "text-halo-color": "#FFFFFF",
-        "text-halo-width": 1.6
-      }
-    },
-    {
-      "id": "place-label-minor",
-      "type": "symbol",
-      "source": "openmaptiles",
-      "source-layer": "place",
-      "minzoom": 10,
-      "filter": ["in", "class", "suburb", "neighbourhood", "village"],
-      "layout": {
-        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name"]],
-        "text-font": ["Noto Sans Regular"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 10, 11, 15, 13.5]
-      },
-      "paint": {
-        "text-color": "#475569",
-        "text-halo-color": "#FFFFFF",
-        "text-halo-width": 1.6
-      }
-    },
-    {
-      "id": "place-label-major",
-      "type": "symbol",
-      "source": "openmaptiles",
-      "source-layer": "place",
-      "minzoom": 3,
-      "filter": ["in", "class", "country", "state", "city", "town"],
-      "layout": {
-        "text-field": ["coalesce", ["get", "name:latin"], ["get", "name"]],
-        "text-font": ["Noto Sans Regular"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 3, 11.5, 8, 14, 14, 17]
+        "symbol-spacing": 260,
+        "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 10, 11, 14, 13, 17, 15],
+        "text-max-angle": 35
       },
       "paint": {
         "text-color": "#1E293B",
         "text-halo-color": "#FFFFFF",
+        "text-halo-width": 2.2
+      }
+    },
+    {
+      "id": "road-label-minor",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "transportation_name",
+      "minzoom": 12.5,
+      "filter": ["!in", "class", "motorway", "trunk", "primary", "secondary"],
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 240,
+        "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 12.5, 10.5, 16, 12.5, 18, 14],
+        "text-max-angle": 35
+      },
+      "paint": {
+        "text-color": "#334155",
+        "text-halo-color": "#FFFFFF",
         "text-halo-width": 2.0
+      }
+    },
+    {
+      "id": "aerodrome-label",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "aerodrome_label",
+      "minzoom": 9,
+      "layout": {
+        "icon-image": "airport",
+        "icon-size": 1.0,
+        "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": 12,
+        "text-anchor": "top",
+        "text-offset": [0, 0.7],
+        "text-max-width": 9
+      },
+      "paint": {
+        "text-color": "#1E4B85",
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 2.0
+      }
+    },
+    {
+      "id": "poi-major",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "poi",
+      "minzoom": 13,
+      "filter": ["<=", ["coalesce", ["get", "rank"], 100], 15],
+      "layout": {
+        "icon-image": [
+          "match",
+          ["get", "class"],
+          "fuel", "fuel",
+          "hospital", "hospital",
+          "pharmacy", "pharmacy",
+          "parking", "parking",
+          "cafe", "cafe",
+          "restaurant", "restaurant",
+          "fast_food", "fast_food",
+          "bakery", "bakery",
+          "grocery", "grocery",
+          "supermarket", "grocery",
+          "bank", "bank",
+          "lodging", "lodging",
+          "airport", "airport",
+          "bus", "bus",
+          "railway", "railway",
+          "subway", "railway_metro",
+          "ferry", "ferry",
+          "school", "school",
+          "college", "college",
+          "park", "park",
+          "museum", "museum",
+          "attraction", "attraction",
+          "monument", "monument",
+          "castle", "castle",
+          "cinema", "cinema",
+          "stadium", "stadium",
+          "police", "police",
+          "post", "post",
+          "shop", "shop",
+          "place_of_worship", "place_of_worship",
+          "car", "car",
+          "doctors", "doctors",
+          "dentist", "dentist",
+          "library", "library",
+          "theatre", "theatre",
+          "bar", "bar",
+          "clothing_store", "clothing_store",
+          "harbor", "harbor",
+          "dot_10"
+        ],
+        "icon-size": 0.9,
+        "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 11.5,
+        "text-anchor": "top",
+        "text-offset": [0, 0.65],
+        "text-max-width": 9,
+        "text-optional": true
+      },
+      "paint": {
+        "text-color": "#1E4C7A",
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 1.8
+      }
+    },
+    {
+      "id": "poi-detail",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "poi",
+      "minzoom": 15,
+      "filter": [">", ["coalesce", ["get", "rank"], 100], 15],
+      "layout": {
+        "icon-image": [
+          "match",
+          ["get", "class"],
+          "fuel", "fuel",
+          "hospital", "hospital",
+          "pharmacy", "pharmacy",
+          "parking", "parking",
+          "cafe", "cafe",
+          "restaurant", "restaurant",
+          "fast_food", "fast_food",
+          "bakery", "bakery",
+          "grocery", "grocery",
+          "bank", "bank",
+          "lodging", "lodging",
+          "bus", "bus",
+          "railway", "railway",
+          "school", "school",
+          "park", "park",
+          "shop", "shop",
+          "place_of_worship", "place_of_worship",
+          "dot_9"
+        ],
+        "icon-size": 0.8,
+        "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
+        "text-font": ["Noto Sans Regular"],
+        "text-size": 10.5,
+        "text-anchor": "top",
+        "text-offset": [0, 0.55],
+        "text-max-width": 8,
+        "text-optional": true
+      },
+      "paint": {
+        "text-color": "#375B82",
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 1.6
+      }
+    },
+    {
+      "id": "place-neighbourhood",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "place",
+      "minzoom": 10,
+      "filter": ["in", "class", "quarter", "borough", "suburb", "neighbourhood", "hamlet", "island"],
+      "layout": {
+        "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 10, 11.5, 13, 13.5, 16, 15],
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#263345",
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 2.2
+      }
+    },
+    {
+      "id": "place-city",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "place",
+      "minzoom": 5,
+      "filter": ["in", "class", "city", "town", "village"],
+      "layout": {
+        "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
+        "text-font": ["Noto Sans Bold"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 5, 12, 10, 16, 14, 19],
+        "text-max-width": 9
+      },
+      "paint": {
+        "text-color": "#0F172A",
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 2.5
+      }
+    },
+    {
+      "id": "place-country-state",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "place",
+      "minzoom": 2,
+      "filter": ["in", "class", "country", "state"],
+      "layout": {
+        "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
+        "text-font": ["Noto Sans Bold"],
+        "text-transform": "uppercase",
+        "text-letter-spacing": 0.1,
+        "text-size": ["interpolate", ["linear"], ["zoom"], 2, 11, 6, 15, 9, 17]
+      },
+      "paint": {
+        "text-color": "#334155",
+        "text-halo-color": "#FFFFFF",
+        "text-halo-width": 2.4
       }
     }
   ]

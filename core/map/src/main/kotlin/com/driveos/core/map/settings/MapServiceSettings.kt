@@ -15,6 +15,21 @@ import kotlinx.coroutines.flow.update
 /** Routing backend. Both speak to FOSSGIS public instances by default. */
 enum class RoutingProvider { OSRM, VALHALLA }
 
+/** User-selectable in-app map visual style. */
+enum class MapStylePreset {
+    /** Automatically switches between DriveOS Bright (day) and DriveOS Dark 3D (night). */
+    AUTO,
+
+    /** Google/Yandex-style bright daytime 3D vector cartography with colorful highways & POI icons. */
+    BRIGHT,
+
+    /** High-contrast dark 3D automotive cockpit map. */
+    DARK,
+
+    /** Real satellite imagery overlaid with translucent roads, shields, and Turkish labels. */
+    SATELLITE,
+}
+
 /**
  * Network endpoints used by :core:map. Stored in settings so every public service can be switched **without an
  * app update** (Nominatim usage policy, A-012/A-013).
@@ -25,6 +40,7 @@ enum class RoutingProvider { OSRM, VALHALLA }
  *   `/route/v1/driving/...` is appended.
  * @property valhallaUrl base URL; `/route` is appended.
  * @property userAgent identifying User-Agent sent with every request (stock library UAs are not acceptable).
+ * @property mapStyle selected visual style preset for the embedded DriveOS map.
  */
 @Immutable
 data class MapEndpoints(
@@ -34,6 +50,7 @@ data class MapEndpoints(
     val osrmUrl: String = OSRM_FOSSGIS_URL,
     val valhallaUrl: String = VALHALLA_FOSSGIS_URL,
     val userAgent: String = userAgentFor("dev"),
+    val mapStyle: MapStylePreset = MapStylePreset.AUTO,
 ) {
     /** Copy with trailing slashes removed and blank fields replaced by defaults. */
     fun normalized(): MapEndpoints = copy(
@@ -107,6 +124,7 @@ class SharedPrefsMapServiceSettings @Inject constructor(
             .putString(KEY_ROUTING_PROVIDER, e.routingProvider.name)
             .putString(KEY_OSRM, e.osrmUrl)
             .putString(KEY_VALHALLA, e.valhallaUrl)
+            .putString(KEY_MAP_STYLE, e.mapStyle.name)
             .apply()
     }
 
@@ -124,6 +142,9 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         osrmUrl = prefs.getString(KEY_OSRM, null) ?: defaults.osrmUrl,
         valhallaUrl = prefs.getString(KEY_VALHALLA, null) ?: defaults.valhallaUrl,
         userAgent = defaults.userAgent,
+        mapStyle = prefs.getString(KEY_MAP_STYLE, null)
+            ?.let { name -> MapStylePreset.entries.firstOrNull { it.name == name } }
+            ?: defaults.mapStyle,
     ).normalized()
 
     companion object {
@@ -133,6 +154,7 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         private const val KEY_ROUTING_PROVIDER = "routing_provider"
         private const val KEY_OSRM = "osrm_url"
         private const val KEY_VALHALLA = "valhalla_url"
+        private const val KEY_MAP_STYLE = "map_style_preset"
 
         internal fun appVersion(context: Context): String = try {
             val pm = context.packageManager

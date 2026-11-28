@@ -93,7 +93,6 @@ class DashboardViewModelTest {
         voiceAssistant = FakeVoiceAssistant()
         inputDispatcher = FakeVehicleInputDispatcher()
         clock = FakeDriveClock()
-
         vm = DashboardViewModel(
             vehicleRepository = vehicleRepo,
             speedLimitRepository = speedLimitRepo,
@@ -115,6 +114,7 @@ class DashboardViewModelTest {
             drivingStateRepository = drivingStateRepo,
             voiceAssistant = voiceAssistant,
             vehicleInputDispatcher = inputDispatcher,
+            mapServiceSettings = com.driveos.core.map.settings.InMemoryMapServiceSettings(),
             clock = clock,
         )
     }
@@ -477,6 +477,18 @@ class DashboardViewModelTest {
         runCurrent()
         assertThat(vm.uiState.value.overlay.activeDockOverlay).isEqualTo(DockDestination.NAVIGATION)
         assertThat(vm.uiState.value.overlay.searchQuery).isEqualTo("fuel")
+
+        vm.onEvent(DashboardEvent.SetMapStyle(com.driveos.core.map.settings.MapStylePreset.SATELLITE))
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapStyle).isEqualTo(com.driveos.core.map.settings.MapStylePreset.SATELLITE)
+
+        vm.onEvent(DashboardEvent.SetMapStyle(com.driveos.core.map.settings.MapStylePreset.BRIGHT))
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapStyle).isEqualTo(com.driveos.core.map.settings.MapStylePreset.BRIGHT)
+
+        vm.onEvent(DashboardEvent.ToggleDayNight)
+        runCurrent()
+        assertThat(vm.uiState.value.overlay.mapStyle).isEqualTo(com.driveos.core.map.settings.MapStylePreset.AUTO)
 
         collector.cancel()
     }

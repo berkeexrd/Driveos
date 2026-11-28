@@ -108,6 +108,14 @@ internal fun NavApp.localizedLabel(): String = when (this) {
 }
 
 @Composable
+internal fun com.driveos.core.map.settings.MapStylePreset.localizedLabel(): String = when (this) {
+    com.driveos.core.map.settings.MapStylePreset.AUTO -> stringResource(R.string.map_style_auto)
+    com.driveos.core.map.settings.MapStylePreset.BRIGHT -> stringResource(R.string.map_style_bright)
+    com.driveos.core.map.settings.MapStylePreset.DARK -> stringResource(R.string.map_style_dark)
+    com.driveos.core.map.settings.MapStylePreset.SATELLITE -> stringResource(R.string.map_style_satellite)
+}
+
+@Composable
 internal fun LayoutMode.localizedLabel(): String = when (this) {
     LayoutMode.COMPACT_LANDSCAPE -> stringResource(R.string.enum_layout_compact)
     LayoutMode.STANDARD_LANDSCAPE -> stringResource(R.string.enum_layout_standard)

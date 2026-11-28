@@ -1731,7 +1731,27 @@ private fun SettingsOverlayContent(
             )
         }
 
+        // In-App Map Style Selector (instant visual switch: Auto, Classic Bright, Dark 3D, Satellite Hybrid)
+        Text(stringResource(R.string.map_style_section_title), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.map_style_section_hint), style = DriveTheme.typography.labelSmall, color = c.textMuted)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            com.driveos.core.map.settings.MapStylePreset.entries.forEach { preset ->
+                DriveButton(
+                    text = preset.localizedLabel(),
+                    glyph = DriveGlyph.LAYERS,
+                    style = if (uiState.overlay.mapStyle == preset) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
+                    onClick = { onEvent(DashboardEvent.SetMapStyle(preset)) },
+                )
+            }
+        }
+
+        HairlineDivider()
+
         Text(stringResource(R.string.settings_preferred_nav_app), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.settings_preferred_nav_app_hint), style = DriveTheme.typography.labelSmall, color = c.textMuted)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

@@ -17,7 +17,7 @@ enum class DriveGlyph {
     ARROW_UP, ARROW_DOWN, PLUS, MINUS, CHECK, CLOSE, EDIT, DRAG_HANDLE, MORE,
     THERMAL, LOCK, BLUETOOTH, GAUGE, MESSAGE, USER, EYE, EYE_OFF, RESET, EXPORT, IMPORT,
     SUN, MOON, LAYOUT, WARNING, INFO, CALL_END, SPEAKER,
-    MY_LOCATION, ROUTE_OVERVIEW, COMPASS, FUEL, CHARGER, PARKING, HOSPITAL, COFFEE,
+    MY_LOCATION, ROUTE_OVERVIEW, COMPASS, FUEL, CHARGER, PARKING, HOSPITAL, COFFEE, LAYERS,
 
     // Maneuvers
     TURN_STRAIGHT, TURN_SLIGHT_LEFT, TURN_SLIGHT_RIGHT, TURN_LEFT, TURN_RIGHT, TURN_SHARP_LEFT, TURN_SHARP_RIGHT,
@@ -293,6 +293,11 @@ object DriveIcons {
                 m(16.5f, 11f); h(18.2f); c(19.5f, 11f, 20.5f, 12f, 20.5f, 13.3f)
                 c(20.5f, 14.6f, 19.5f, 15.6f, 18.2f, 15.6f); h(16.5f)
                 m(8.5f, 5f); v(7f); m(12.5f, 5f); v(7f)
+            }
+            DriveGlyph.LAYERS -> stroke {
+                m(12f, 4f); l(20.5f, 8.5f); l(12f, 13f); l(3.5f, 8.5f); z()
+                m(3.5f, 12.5f); l(12f, 17f); l(20.5f, 12.5f)
+                m(3.5f, 16.5f); l(12f, 21f); l(20.5f, 16.5f)
             }
 
             // ---- Maneuvers (right-hand variants are mirrored from the left ones) ----

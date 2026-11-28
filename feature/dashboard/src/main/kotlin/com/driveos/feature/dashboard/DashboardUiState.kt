@@ -107,6 +107,7 @@ data class DashboardOverlayState(
     val mapCameraMode: MapCameraMode = MapCameraMode.FOLLOW_3D,
     val mapCameraCommand: MapCameraCommand? = null,
     val droppedPin: DroppedPinState? = null,
+    val mapStyle: com.driveos.core.map.settings.MapStylePreset = com.driveos.core.map.settings.MapStylePreset.AUTO,
 )
 
 /**
@@ -244,6 +245,7 @@ sealed interface DashboardEvent {
     data class MapLongPress(val point: GeoPoint) : DashboardEvent
     data object ClearDroppedPin : DashboardEvent
     data object ToggleDayNight : DashboardEvent
+    data class SetMapStyle(val style: com.driveos.core.map.settings.MapStylePreset) : DashboardEvent
 
     // Media
     data class SendMediaCommand(val command: MediaCommand) : DashboardEvent

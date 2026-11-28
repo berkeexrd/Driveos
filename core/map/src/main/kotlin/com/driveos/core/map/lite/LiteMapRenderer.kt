@@ -1,5 +1,8 @@
 package com.driveos.core.map.lite
 
+import android.graphics.Paint as AndroidPaint
+import android.graphics.RectF
+import android.graphics.Typeface
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -34,6 +37,8 @@ import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -66,8 +71,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Low-overhead interactive Compose Canvas map renderer (ADR-009):
- * - Renders OpenMapTiles MVT vector tiles (water, parks, buildings, cased minor/mid/major roads) from
- *   [LocalMapTileSource] (fixture injection for tests/offline) or [OpenFreeMapTileSource.shared].
+ * - Renders OpenMapTiles MVT vector tiles (water, parks, buildings, cased minor/mid/major roads, plus crisp
+ *   haloed city/district/water/street/POI labels) from [LocalMapTileSource] or [OpenFreeMapTileSource.shared].
  * - Draws a 3-layer glowing route ribbon (soft halo + `#0F2A66` casing + accent core), destination teardrop pin,
  *   dropped pin, and smoothly heading-interpolated vehicle chevron puck.
  * - Supports pan, pinch-zoom, long-press pin drops, and [MapCameraMode] / [MapCameraAction] commands.
@@ -82,7 +87,7 @@ internal fun LiteMapRenderer(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
-    val palette = MapPalette.of(state.isNight)
+    val palette = MapPalette.of(state.isNight, state.mapStyle)
     val accentColor = Color(state.accentArgb)
     val tileSource = LocalMapTileSource.current ?: remember(context) { OpenFreeMapTileSource.shared(context) }
     val latestOnUserGesture by rememberUpdatedState(onUserGesture)
@@ -292,6 +297,15 @@ internal fun LiteMapRenderer(
                 density = density,
             )
 
+            drawTileLabels(
+                camera = cam,
+                tiles = visibleTiles,
+                sourceId = tileSource.id,
+                palette = palette,
+                accentColor = accentColor,
+                density = density,
+            )
+
             state.route?.geometry?.takeIf { it.size >= 2 }?.let { routePoints ->
                 drawRoute(
                     camera = cam,
@@ -424,6 +438,135 @@ private fun DrawScope.drawVectorTiles(
                 }
             }
         }
+    }
+}
+
+private data class ProjectedLabel(
+    val label: TileLabel,
+    val sx: Float,
+    val sy: Float,
+)
+
+private data class LabelStyle(
+    val textSizePx: Float,
+    val typeface: Typeface,
+    val colorArgb: Int,
+    val haloWidth: Float,
+)
+
+private fun DrawScope.drawTileLabels(
+    camera: LiteCamera,
+    tiles: List<TileId>,
+    sourceId: String,
+    palette: MapPalette,
+    accentColor: Color,
+    density: Float,
+) {
+    if (tiles.isEmpty()) return
+    val tz = tiles.first().z
+    val n = 1 shl tz
+    val tilePx = (camera.tileSizePx * 2.0.pow(camera.zoom - tz)).toFloat()
+    val ws = camera.worldSizePx
+    val rad = -camera.bearingDeg * PI / 180.0
+    val cosR = cos(rad).toFloat()
+    val sinR = sin(rad).toFloat()
+    val padEdge = 28f * density
+    val maxW = size.width - padEdge
+    val maxH = size.height - padEdge
+
+    val candidates = ArrayList<ProjectedLabel>(96)
+    for (tile in tiles) {
+        val geom = TileGeometryCache.shared.get(TileGeometryCache.key(sourceId, tile.z, tile.x, tile.y))
+            ?: continue
+        if (geom.labels.isEmpty()) continue
+        val originX = ((tile.x.toDouble() / n - camera.centerX) * ws).toFloat()
+        val originY = ((tile.y.toDouble() / n - camera.centerY) * ws).toFloat()
+        val scale = tilePx / geom.extent.toFloat()
+        if (scale <= 0f) continue
+
+        for (lbl in geom.labels) {
+            val dx = originX + lbl.x * scale
+            val dy = originY + lbl.y * scale
+            val sx = camera.anchorX + dx * cosR - dy * sinR
+            val sy = camera.anchorY + dx * sinR + dy * cosR
+            if (sx < padEdge || sx > maxW || sy < padEdge || sy > maxH) continue
+            candidates += ProjectedLabel(lbl, sx, sy)
+        }
+    }
+    if (candidates.isEmpty()) return
+
+    candidates.sortWith(compareBy<ProjectedLabel> { it.label.kind.priority }.thenBy { it.label.rank })
+
+    val haloPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.STROKE
+        strokeJoin = AndroidPaint.Join.ROUND
+        textAlign = AndroidPaint.Align.CENTER
+        color = palette.labelHalo.toArgb()
+    }
+    val fillPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.FILL
+        textAlign = AndroidPaint.Align.CENTER
+    }
+    val dotPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.FILL
+        color = accentColor.toArgb()
+    }
+    val dotRimPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
+        style = AndroidPaint.Style.STROKE
+        strokeWidth = 1.4f * density
+        color = palette.labelHalo.toArgb()
+    }
+
+    val placed = ArrayList<RectF>(32)
+    val seenText = HashSet<String>(32)
+    val canvas = drawContext.canvas.nativeCanvas
+    val boxPadX = 10f * density
+    val boxPadY = 6f * density
+
+    for (item in candidates) {
+        if (placed.size >= 28) break
+        val text = item.label.text
+        if (!seenText.add(text)) continue
+
+        val (textSizePx, typeface, colorArgb, haloWidth) = when (item.label.kind) {
+            TileLabelKind.CITY -> LabelStyle(15.5f * density, Typeface.DEFAULT_BOLD, palette.labelMajor.toArgb(), 4.2f * density)
+            TileLabelKind.DISTRICT -> LabelStyle(13.0f * density, Typeface.DEFAULT_BOLD, palette.labelMajor.copy(alpha = 0.92f).toArgb(), 3.6f * density)
+            TileLabelKind.WATER -> LabelStyle(12.0f * density, Typeface.create(Typeface.DEFAULT, Typeface.ITALIC), palette.labelWater.toArgb(), 3.0f * density)
+            TileLabelKind.ROAD -> LabelStyle(11.0f * density, Typeface.DEFAULT, palette.label.toArgb(), 3.0f * density)
+            TileLabelKind.POI -> LabelStyle(10.5f * density, Typeface.DEFAULT, palette.label.copy(alpha = 0.92f).toArgb(), 2.8f * density)
+        }
+
+        fillPaint.textSize = textSizePx
+        fillPaint.typeface = typeface
+        fillPaint.color = colorArgb
+        haloPaint.textSize = textSizePx
+        haloPaint.typeface = typeface
+        haloPaint.strokeWidth = haloWidth
+
+        val halfW = fillPaint.measureText(text) * 0.5f + boxPadX
+        val halfH = textSizePx * 0.65f + boxPadY
+        val rect = RectF(item.sx - halfW, item.sy - halfH, item.sx + halfW, item.sy + halfH)
+
+        var collides = false
+        for (existing in placed) {
+            if (RectF.intersects(existing, rect)) {
+                collides = true
+                break
+            }
+        }
+        if (collides) continue
+        placed += rect
+
+        val textY = if (item.label.kind == TileLabelKind.POI) {
+            val dotR = 3.2f * density
+            canvas.drawCircle(item.sx, item.sy - textSizePx * 0.65f, dotR, dotPaint)
+            canvas.drawCircle(item.sx, item.sy - textSizePx * 0.65f, dotR, dotRimPaint)
+            item.sy + textSizePx * 0.35f
+        } else {
+            item.sy + textSizePx * 0.35f
+        }
+        canvas.drawText(text, item.sx, textY, haloPaint)
+        canvas.drawText(text, item.sx, textY, fillPaint)
     }
 }
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.driveos.core.map.gl.MapLibreMapRenderer
 import com.driveos.core.map.gl.MapLibreSupport
 import com.driveos.core.map.lite.LiteMapRenderer
+import com.driveos.core.map.settings.MapStylePreset
 import com.driveos.core.map.tiles.LocalMapTileSource
 import com.driveos.core.model.GeoPoint
 import com.driveos.core.model.Route
@@ -61,6 +62,7 @@ data class MapSafeMargins(
  *
  * @property accentArgb route stroke / chevron halo accent ([com.driveos.core.model.ThemeSettings.accentArgb]).
  * @property isNight night (dark tokens) vs day style.
+ * @property mapStyle selected visual style preset ([MapStylePreset.AUTO], [MapStylePreset.BRIGHT], [MapStylePreset.DARK], [MapStylePreset.SATELLITE]).
  * @property followVehicle legacy convenience flag (derived from [cameraMode] when true).
  * @property cameraMode active camera tracking / 3D / overview / free-pan mode.
  * @property cameraCommand optional one-shot zoom/recenter/focus command with unique monotonic [MapCameraCommand.id].
@@ -84,6 +86,7 @@ data class DriveMapState(
     val cameraCommand: MapCameraCommand? = null,
     val droppedPin: GeoPoint? = null,
     val safeMargins: MapSafeMargins = MapSafeMargins(),
+    val mapStyle: MapStylePreset = MapStylePreset.AUTO,
 )
 
 /** Map background token `#0C0F13` (PRODUCT_SPEC map bg). */

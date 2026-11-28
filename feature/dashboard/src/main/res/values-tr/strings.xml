@@ -394,4 +394,14 @@
     <string name="perm_row_phone">Kişiler ve Hızlı Arama</string>
     <string name="perm_row_microphone">Mikrofon (Sesli Komut)</string>
     <string name="perm_row_media_access">Medya ve Mesaj Erişimi (Özel)</string>
+
+    <!-- Harita Stili Seçici ve Harici Navigasyon Açıklaması -->
+    <string name="map_style_layers_desc">Harita stilini değiştir</string>
+    <string name="map_style_section_title">Harita Görünümü (Ekrandaki Harita)</string>
+    <string name="map_style_section_hint">Ekrandaki canlı DriveOS haritasını anında değiştirir (Açık 3D, Koyu 3D veya Uydu Hibrit).</string>
+    <string name="map_style_auto">Otomatik</string>
+    <string name="map_style_bright">Açık Harita</string>
+    <string name="map_style_dark">Koyu 3D</string>
+    <string name="map_style_satellite">Uydu Hibrit</string>
+    <string name="settings_preferred_nav_app_hint">Yalnızca rota başlattığınızda dahili haritanın mı yoksa Google Haritalar, Yandex veya Waze uygulamasının mı açılacağını belirler.</string>
 </resources>

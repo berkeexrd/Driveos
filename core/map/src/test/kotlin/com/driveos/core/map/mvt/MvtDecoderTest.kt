@@ -18,10 +18,13 @@ class MvtDecoderTest {
             raw
         }
 
-        val tile = MvtDecoder.decode(bytes, setOf("water", "building", "transportation", "park", "landcover"))
+        val tile = MvtDecoder.decode(bytes, com.driveos.core.map.lite.TileGeometryBuilder.SOURCE_LAYERS)
         assertThat(tile.layers).isNotEmpty()
         assertThat(tile["transportation"]?.features).isNotEmpty()
         assertThat(tile["building"]?.features).isNotEmpty()
         assertThat(tile["water"]?.features).isNotEmpty()
+
+        val geom = com.driveos.core.map.lite.TileGeometryBuilder.build(tile)
+        assertThat(geom.labels).isNotEmpty()
     }
 }
