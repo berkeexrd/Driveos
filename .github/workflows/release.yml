@@ -125,8 +125,8 @@ jobs:
           **Latest commit:** \`${SHORT_SHA}\` — ${COMMIT_MSG}
 
           ### Included APKs
-          - **\`*-release.apk\` (Recommended — Phone, Android Head Units & Android Auto, Modes A/C/B/D):** Signed, R8 full-mode optimized, minSdk 26 (Android 8.0+).
-          - **\`*-automotive-release.apk\` (Recommended for AAOS):** Signed, R8 full-mode optimized dedicated Android Automotive OS (Google Built-in) build, minSdk 29 (Android 10+).
+          - **\`*-release.apk\` (Recommended — Android Car Head Units, Double-DIN / Tesla Screens, CarPlay AI Boxes, Non-GAS Android Cars & Phones):** Full standalone DriveOS cockpit (3D MapLibre, AI navigation voices, OBD-II, launcher mode). No Google Play / Automotive App Host required. Signed, R8 optimized, minSdk 26 (Android 8.0+).
+          - **\`*-automotive-release.apk\` (Factory Google Built-in AAOS Only):** Dedicated Car App Library template client for factory Google Built-in vehicles (e.g. Volvo, Polestar, Renault Austral/Megane E-Tech) that ship with *Google Automotive App Host*. Signed, R8 optimized, minSdk 29 (Android 10+).
           - **\`*-debug.apk\`:** Unminified phone/head-unit debug build for testing and ADB diagnostics.
           - **\`*-automotive-debug.apk\`:** Unminified AAOS debug build for emulators and ADB diagnostics.
           - **\`SHA256SUMS.txt\`:** SHA-256 integrity checksums for all APKs.

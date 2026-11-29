@@ -21,7 +21,7 @@ DriveOS delivers a Tesla-inspired dark frosted-glass driving dashboard with zero
 | **Mode C (P1)** | Aftermarket Android Head Units (Android 8.0+ / API 26+) | `:app` (`app-release.apk`) | Native standalone APK with optional `HOME` / `CAR_DOCK` launcher support, GMS-free GPS (`LocationManager`), bundled Inter fonts, automatic Lite Mode & GLES 2.0 Canvas map fallback. |
 | **Mode A (P1)** | Android Phones (Portrait, Landscape, Split-Screen, Foldables) | `:app` (`app-release.apk`) | Same APK & adaptive UI tree as Mode C; zero device-model checks; zero Activity recreation on rotation/resize. |
 | **Mode B (P2)** | Phone → Head-Unit Projection (DriveOS ↔ DriveOS) | `:app` + `:core:projection` | **B1 (Primary)**: Private `VirtualDisplay` + `Presentation` rendering live `DashboardRoute` → HW `MediaCodec` H.264/HEVC → USB AOA 1.0/2.0, TCP (NSD), or Wi-Fi Direct + rootless touch/key/rotary back-channel. **B2 (Opt-in)**: `MediaProjection` screen mirror. |
-| **Mode D (P3)** | Android Auto Hosts & Android Automotive OS (AAOS) | `:app` (projected) / `:automotive` (`automotive-debug.apk`, `minSdk 29`) | `androidx.car.app` `NavigationTemplate` service (`DriveOsCarAppService`), custom dark vector map surface renderer (`CarMapSurfaceRenderer`), and `CarHardwareManager` telemetry adapter. |
+| **Mode D (P3)** | Android Auto Hosts & Factory Google Built-in AAOS | `:app` (projected) / `:automotive` (`automotive-release.apk`, `minSdk 29`) | `androidx.car.app` `NavigationTemplate` service (`DriveOsCarAppService`), custom dark vector map surface renderer (`CarMapSurfaceRenderer`), and `CarHardwareManager` telemetry adapter. Requires Google Automotive App Host on AAOS. |
 
 ---
 
@@ -84,7 +84,10 @@ DriveOS/
 # Release APK (R8 full mode + resource shrinking, 1 single DEX, 45.80 MB)
 ./gradlew :app:assembleRelease
 
-# Android Automotive OS (AAOS) APK (minSdk 29)
+# Android Automotive OS (AAOS) Release APK (minSdk 29, R8 full mode)
+./gradlew :automotive:assembleRelease
+
+# Android Automotive OS (AAOS) Debug APK (minSdk 29)
 ./gradlew :automotive:assembleDebug
 
 # Macrobenchmark & Baseline Profile test APK

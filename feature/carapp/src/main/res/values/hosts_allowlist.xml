@@ -3,13 +3,17 @@
     <!--
         Release host allowlist for DriveOsCarAppService (HostValidator.Builder.addAllowedHosts).
         Format per androidx.car.app HostValidator: "<sha256_cert_digest>,<package_name>".
-        Includes official Google Android Auto (gearhead) and AAOS Template Host release signatures.
+        Matches official androidx.car.app hosts_allowlist_sample signatures for Google Android Auto
+        (gearhead) and Google Automotive App Host (AAOS).
     -->
-    <string-array name="hosts_allowlist">
+    <string-array name="hosts_allowlist" translatable="false">
         <!-- Google Android Auto (com.google.android.projection.gearhead) -->
         <item>fdb00c43dbde8b51cb312aa81d3b5fa17713adb94b28f598d77f8eb89daceedf,com.google.android.projection.gearhead</item>
-        <!-- Android Automotive OS Template Host -->
-        <item>c241ffbc8e2b205948e04f3205629a5337907072009123407752326939a4d57b,com.google.android.apps.automotive.templates.host</item>
-        <item>b3286407687886876a75971c7c93d1888f0915928c9801d215364a852e819a21,com.google.android.apps.automotive.templates.host</item>
+        <item>70811a3eacfd2e83e18da9bfede52df16ce91f2e69a44d21f18ab66991130771,com.google.android.projection.gearhead</item>
+        <item>1975b2f17177bc89a5dff31f9e64a6cae281a53dc1d1d59b1d147fe1c82afa00,com.google.android.projection.gearhead</item>
+        <!-- Android Automotive OS Template Host (com.google.android.apps.automotive.templates.host) -->
+        <item>c241ffbc8e287c4e9a4ad19632ba1b1351ad361d5177b7d7b29859bd2b7fc631,com.google.android.apps.automotive.templates.host</item>
+        <item>dd66deaf312d8daec7adbe85a218ecc8c64f3b152f9b5998d5b29300c2623f61,com.google.android.apps.automotive.templates.host</item>
+        <item>50e603d333c6049a37bd751375d08f3bd0abebd33facd30bd17b64b89658b421,com.google.android.apps.automotive.templates.host</item>
     </string-array>
 </resources>
