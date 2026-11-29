@@ -489,4 +489,12 @@
     <string name="voice_ai_clear_history">Sohbeti Sıfırla</string>
     <string name="banner_ai_assistant_saved">Yapay zeka asistan ayarları kaydedildi</string>
     <string name="banner_ai_history_cleared">Asistan sohbet geçmişi temizlendi</string>
+    <string name="settings_floating_dock_title">Yüzen DriveOS Kokpit Barı</string>
+    <string name="settings_floating_dock_desc">Google Haritalar, Yandex Navi, Waze veya Spotify açıkken ekranın kenarında canlı hız, albüm kapaklı müzik kontrolü, yapay zeka mikrofonu ve tek tıkla dönüş çubuğunu sürekli göster.</string>
+    <string name="settings_floating_dock_grant">Üstte Gösterme İzni Ver</string>
+    <string name="settings_floating_dock_ready">Üstte gösterme izni açık — harici uygulamalar açıldığında kokpit barı otomatik görünür.</string>
+    <string name="settings_split_screen_title">Yan Yana Aç (Bölünmüş Ekran)</string>
+    <string name="settings_split_screen_desc">Çoklu pencere destekli teyplerde Google Haritalar, Yandex Navi ve uygulamaları DriveOS ile yan yana aç.</string>
+    <string name="nav_external_open_direct">%1$s Uygulamasını Aç</string>
+    <string name="nav_external_floating_hint">%1$s açıkken DriveOS Yüzen Kokpit Barı ekran kenarında kalır.</string>
 </resources>

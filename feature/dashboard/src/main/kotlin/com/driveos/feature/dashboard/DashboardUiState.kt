@@ -119,6 +119,8 @@ data class DashboardOverlayState(
     val customTtsApiKey: String = "",
     val customTtsModel: String = com.driveos.core.map.settings.MapEndpoints.DEFAULT_CUSTOM_TTS_MODEL,
     val customTtsVoice: String = com.driveos.core.map.settings.MapEndpoints.DEFAULT_CUSTOM_TTS_VOICE,
+    val floatingDockEnabled: Boolean = true,
+    val splitScreenExternalNav: Boolean = false,
     val autoRecenterCountdownSec: Int? = null,
     val showTurnStepsSheet: Boolean = false,
 )
@@ -292,6 +294,8 @@ sealed interface DashboardEvent {
         val model: String,
         val voice: String,
     ) : DashboardEvent
+    data class SetFloatingDockEnabled(val enabled: Boolean) : DashboardEvent
+    data class SetSplitScreenExternalNav(val enabled: Boolean) : DashboardEvent
 
     // Media
     data class SendMediaCommand(val command: MediaCommand) : DashboardEvent

@@ -38,6 +38,7 @@ data class AppPermissionsState(
     val contactsGranted: Boolean = true,
     val callPhoneGranted: Boolean = true,
     val microphoneGranted: Boolean = true,
+    val overlayGranted: Boolean = true,
     val isAndroid13Plus: Boolean = false,
 ) {
     val phoneAndContactsGranted: Boolean get() = contactsGranted && callPhoneGranted
@@ -67,6 +68,8 @@ data class AppPermissionsState(
                 has(Manifest.permission.POST_NOTIFICATIONS)
             val bluetooth = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                 (has(Manifest.permission.BLUETOOTH_CONNECT) && has(Manifest.permission.BLUETOOTH_SCAN))
+            val overlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+                runCatching { Settings.canDrawOverlays(context) }.getOrDefault(false)
 
             return AppPermissionsState(
                 locationGranted = location,
@@ -76,6 +79,7 @@ data class AppPermissionsState(
                 contactsGranted = has(Manifest.permission.READ_CONTACTS),
                 callPhoneGranted = has(Manifest.permission.CALL_PHONE),
                 microphoneGranted = has(Manifest.permission.RECORD_AUDIO),
+                overlayGranted = overlay,
                 isAndroid13Plus = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
             )
         }
@@ -180,6 +184,18 @@ internal fun openNotificationListenerSettings(context: Context) {
         }
     }
     runCatching { context.startActivity(targetIntent) }
+}
+
+/** Opens Android's per-app "Display over other apps" settings screen so DriveOS can render its Floating Cockpit Dock. */
+internal fun openOverlayPermissionSettings(context: Context) {
+    val overlayIntent = Intent(
+        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+        Uri.parse("package:${context.packageName}"),
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val resolved = runCatching { overlayIntent.resolveActivity(context.packageManager) != null }.getOrDefault(false)
+    runCatching {
+        context.startActivity(if (resolved) overlayIntent else appDetailsSettingsIntent(context))
+    }
 }
 
 /** Opens DriveOS's Android App Info page (where Xiaomi / Android 13+ "Allow restricted settings" lives). */

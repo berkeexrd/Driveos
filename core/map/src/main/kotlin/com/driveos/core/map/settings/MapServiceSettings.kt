@@ -116,6 +116,10 @@ data class MapEndpoints(
     val customTtsApiKey: String = "",
     val customTtsModel: String = DEFAULT_CUSTOM_TTS_MODEL,
     val customTtsVoice: String = DEFAULT_CUSTOM_TTS_VOICE,
+    /** Keep the sleek DriveOS Floating Cockpit Dock visible over Google Maps, Yandex Navi, Waze, and other apps. */
+    val floatingDockEnabled: Boolean = true,
+    /** Request Android Split-Screen (`FLAG_ACTIVITY_LAUNCH_ADJACENT`) when opening external navigation & apps. */
+    val splitScreenExternalNav: Boolean = false,
 ) {
     /** Copy with trailing slashes removed and blank fields replaced by defaults. */
     fun normalized(): MapEndpoints = copy(
@@ -207,6 +211,8 @@ class SharedPrefsMapServiceSettings @Inject constructor(
             .putString(KEY_CUSTOM_TTS_KEY, e.customTtsApiKey)
             .putString(KEY_CUSTOM_TTS_MODEL, e.customTtsModel)
             .putString(KEY_CUSTOM_TTS_VOICE, e.customTtsVoice)
+            .putBoolean(KEY_FLOATING_DOCK, e.floatingDockEnabled)
+            .putBoolean(KEY_SPLIT_SCREEN_NAV, e.splitScreenExternalNav)
             .apply()
     }
 
@@ -248,6 +254,8 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         customTtsApiKey = prefs.getString(KEY_CUSTOM_TTS_KEY, null) ?: defaults.customTtsApiKey,
         customTtsModel = prefs.getString(KEY_CUSTOM_TTS_MODEL, null) ?: defaults.customTtsModel,
         customTtsVoice = prefs.getString(KEY_CUSTOM_TTS_VOICE, null) ?: defaults.customTtsVoice,
+        floatingDockEnabled = prefs.getBoolean(KEY_FLOATING_DOCK, defaults.floatingDockEnabled),
+        splitScreenExternalNav = prefs.getBoolean(KEY_SPLIT_SCREEN_NAV, defaults.splitScreenExternalNav),
     ).normalized()
 
     companion object {
@@ -269,6 +277,8 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         private const val KEY_CUSTOM_TTS_KEY = "custom_tts_key"
         private const val KEY_CUSTOM_TTS_MODEL = "custom_tts_model"
         private const val KEY_CUSTOM_TTS_VOICE = "custom_tts_voice"
+        private const val KEY_FLOATING_DOCK = "floating_dock_enabled"
+        private const val KEY_SPLIT_SCREEN_NAV = "split_screen_external_nav"
 
         internal fun appVersion(context: Context): String = try {
             val pm = context.packageManager

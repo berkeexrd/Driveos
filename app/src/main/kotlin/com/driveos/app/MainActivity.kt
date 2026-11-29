@@ -106,6 +106,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var projectionController: ProjectionControllerImpl
 
+    @Inject
+    lateinit var floatingDockOverlay: com.driveos.app.overlay.FloatingCockpitOverlayController
+
     private var clusterDisplayManager: ClusterDisplayManager? = null
     private val projectionAutoOpenSignal = MutableStateFlow(0)
 
@@ -209,16 +212,29 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        floatingDockOverlay.onAppForeground()
         clusterDisplayManager?.start()
     }
 
     override fun onStop() {
         clusterDisplayManager?.stop()
+        if (!isChangingConfigurations) {
+            val inMultiWindow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode
+            floatingDockOverlay.onAppBackground(isInMultiWindowMode = inMultiWindow)
+        }
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) {
+            floatingDockOverlay.hide()
+        }
+        super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
+        floatingDockOverlay.onAppForeground()
         refreshPermissions()
     }
 

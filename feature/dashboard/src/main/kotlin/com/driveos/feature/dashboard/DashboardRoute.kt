@@ -229,6 +229,11 @@ fun DashboardRoute(modifier: Modifier = Modifier) {
                         val launch = context.packageManager.getLaunchIntentForPackage(pkg)
                         if (launch != null) {
                             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N &&
+                                uiState.overlay.splitScreenExternalNav
+                            ) {
+                                launch.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+                            }
                             context.startActivity(launch)
                         } else {
                             viewModel.onEvent(

@@ -62,6 +62,7 @@ object NavHandoffUris {
 class NavigationHandoffImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val navigationRepository: Lazy<NavigationRepository>,
+    private val mapServiceSettings: com.driveos.core.map.settings.MapServiceSettings,
     @Dispatcher(DriveDispatchers.MAIN) private val main: CoroutineDispatcher,
 ) : NavigationHandoff {
 
@@ -84,27 +85,38 @@ class NavigationHandoffImpl @Inject constructor(
         }
         return withContext(main) {
             val pkg = findInstalledPackage(app) ?: return@withContext HandoffResult.AppNotInstalled(app)
+            val splitFlags = launchFlags()
             val primary = Intent(Intent.ACTION_VIEW, Uri.parse(NavHandoffUris.primaryUri(destination, app)))
                 .setPackage(pkg)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .addFlags(splitFlags)
             if (canResolve(primary)) {
                 return@withContext startOrFail(primary, app)
             }
             val geo = Intent(Intent.ACTION_VIEW, Uri.parse(NavHandoffUris.geoFallbackUri(destination)))
                 .setPackage(pkg)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .addFlags(splitFlags)
             if (canResolve(geo)) {
                 return@withContext startOrFail(geo, app)
             }
             // Last resort: generic geo: chooser without package restriction.
             val genericGeo = Intent(Intent.ACTION_VIEW, Uri.parse(NavHandoffUris.geoFallbackUri(destination)))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .addFlags(splitFlags)
             if (canResolve(genericGeo)) {
                 startOrFail(genericGeo, app)
             } else {
                 HandoffResult.Failed(app, "No activity can handle navigation intent for $pkg")
             }
         }
+    }
+
+    private fun launchFlags(): Int {
+        var flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+            mapServiceSettings.endpoints.value.splitScreenExternalNav
+        ) {
+            flags = flags or Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT
+        }
+        return flags
     }
 
     private fun startOrFail(intent: Intent, app: NavApp): HandoffResult = runCatching {

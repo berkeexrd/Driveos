@@ -117,6 +117,8 @@ class DashboardViewModel @Inject constructor(
                 customTtsApiKey = ep.customTtsApiKey,
                 customTtsModel = ep.customTtsModel,
                 customTtsVoice = ep.customTtsVoice,
+                floatingDockEnabled = ep.floatingDockEnabled,
+                splitScreenExternalNav = ep.splitScreenExternalNav,
             )
         },
     )
@@ -382,6 +384,8 @@ class DashboardViewModel @Inject constructor(
                             customTtsApiKey = ep.customTtsApiKey,
                             customTtsModel = ep.customTtsModel,
                             customTtsVoice = ep.customTtsVoice,
+                            floatingDockEnabled = ep.floatingDockEnabled,
+                            splitScreenExternalNav = ep.splitScreenExternalNav,
                         )
                     }
                 }
@@ -749,6 +753,14 @@ class DashboardViewModel @Inject constructor(
                     )
                 }
                 showBanner(R.string.banner_ai_voice_saved)
+            }
+            is DashboardEvent.SetFloatingDockEnabled -> {
+                mapServiceSettings.update { it.copy(floatingDockEnabled = event.enabled) }
+                overlayState.update { it.copy(floatingDockEnabled = event.enabled) }
+            }
+            is DashboardEvent.SetSplitScreenExternalNav -> {
+                mapServiceSettings.update { it.copy(splitScreenExternalNav = event.enabled) }
+                overlayState.update { it.copy(splitScreenExternalNav = event.enabled) }
             }
 
             is DashboardEvent.SendMediaCommand -> viewModelScope.launch {

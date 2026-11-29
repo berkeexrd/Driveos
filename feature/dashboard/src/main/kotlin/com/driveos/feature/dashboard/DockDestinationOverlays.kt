@@ -218,6 +218,7 @@ internal fun DockOverlayContainer(
                                 uiState = uiState,
                                 permissions = permissions,
                                 onRequestPermissions = onRequestPermissions,
+                                onLaunchApp = onLaunchApp,
                                 onEvent = onEvent,
                             )
                             DockDestination.MEDIA -> MediaOverlayContent(
@@ -270,9 +271,11 @@ private fun NavigationOverlayContent(
     uiState: DashboardUiState,
     permissions: AppPermissionsState,
     onRequestPermissions: (PermissionGroup) -> Unit,
+    onLaunchApp: (String) -> Unit,
     onEvent: (DashboardEvent) -> Unit,
 ) {
     val c = DriveTheme.colors
+    val context = androidx.compose.ui.platform.LocalContext.current
     val keyboardAllowed = uiState.uxRestrictions.keyboardAllowed
     val searchKeyboardAllowed = uiState.searchKeyboardAllowed
     val maxItems = uiState.uxRestrictions.maxListItems
@@ -285,6 +288,48 @@ private fun NavigationOverlayContent(
                 glyph = DriveGlyph.MY_LOCATION,
                 onRequest = { onRequestPermissions(PermissionGroup.LOCATION) },
             )
+        }
+
+        if (uiState.preferredNavApp != NavApp.BUILT_IN) {
+            val navLabel = uiState.preferredNavApp.localizedLabel()
+            val primaryPkg = uiState.preferredNavApp.packageNames.firstOrNull { pkg ->
+                runCatching { context.packageManager.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
+            } ?: uiState.preferredNavApp.packageNames.firstOrNull()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(DriveTheme.dimens.buttonShape)
+                    .background(c.accent.copy(alpha = 0.14f))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.nav_external_floating_hint, navLabel),
+                    style = DriveTheme.typography.label,
+                    color = c.textPrimary,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (primaryPkg != null) {
+                        DriveButton(
+                            text = stringResource(R.string.nav_external_open_direct, navLabel),
+                            glyph = DriveGlyph.NAVIGATION,
+                            style = DriveButtonStyle.PRIMARY,
+                            onClick = { onLaunchApp(primaryPkg) },
+                        )
+                    }
+                    if (uiState.overlay.floatingDockEnabled && !permissions.overlayGranted) {
+                        DriveButton(
+                            text = stringResource(R.string.settings_floating_dock_grant),
+                            glyph = DriveGlyph.LAYOUT,
+                            style = DriveButtonStyle.SECONDARY,
+                            onClick = { openOverlayPermissionSettings(context) },
+                        )
+                    }
+                }
+            }
         }
 
         // Active route control
@@ -2055,6 +2100,49 @@ private fun SettingsOverlayContent(
                 )
             }
         }
+
+        val overlayContext = androidx.compose.ui.platform.LocalContext.current
+        DriveSwitchRow(
+            label = stringResource(R.string.settings_floating_dock_title),
+            supporting = stringResource(R.string.settings_floating_dock_desc),
+            checked = uiState.overlay.floatingDockEnabled,
+            enabled = true,
+            onCheckedChange = { enabled ->
+                onEvent(DashboardEvent.SetFloatingDockEnabled(enabled))
+                if (enabled && !permissions.overlayGranted) {
+                    openOverlayPermissionSettings(overlayContext)
+                }
+            },
+        )
+        if (uiState.overlay.floatingDockEnabled) {
+            if (permissions.overlayGranted) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AccentDot(color = c.success, size = 8.dp)
+                    Text(
+                        text = stringResource(R.string.settings_floating_dock_ready),
+                        style = DriveTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                    )
+                }
+            } else {
+                DriveButton(
+                    text = stringResource(R.string.settings_floating_dock_grant),
+                    glyph = DriveGlyph.LAYOUT,
+                    style = DriveButtonStyle.PRIMARY,
+                    onClick = { openOverlayPermissionSettings(overlayContext) },
+                )
+            }
+        }
+        DriveSwitchRow(
+            label = stringResource(R.string.settings_split_screen_title),
+            supporting = stringResource(R.string.settings_split_screen_desc),
+            checked = uiState.overlay.splitScreenExternalNav,
+            enabled = true,
+            onCheckedChange = { enabled -> onEvent(DashboardEvent.SetSplitScreenExternalNav(enabled)) },
+        )
 
         HairlineDivider()
 

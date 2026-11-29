@@ -489,4 +489,12 @@
     <string name="voice_ai_clear_history">Reset Chat</string>
     <string name="banner_ai_assistant_saved">AI assistant settings saved</string>
     <string name="banner_ai_history_cleared">AI conversation memory cleared</string>
+    <string name="settings_floating_dock_title">Floating DriveOS Cockpit Dock</string>
+    <string name="settings_floating_dock_desc">Keep a sleek DriveOS sidebar (live speed, album art music controls, AI mic &amp; 1-tap return) floating over Google Maps, Yandex Navi, Waze, and other apps.</string>
+    <string name="settings_floating_dock_grant">Grant Overlay Permission</string>
+    <string name="settings_floating_dock_ready">Overlay permission granted — dock appears automatically over external apps.</string>
+    <string name="settings_split_screen_title">Open Side-by-Side (Split-Screen)</string>
+    <string name="settings_split_screen_desc">Launch Google Maps, Yandex Navi, and apps beside DriveOS on multi-window head units.</string>
+    <string name="nav_external_open_direct">Open %1$s Now</string>
+    <string name="nav_external_floating_hint">DriveOS Floating Cockpit Dock stays on screen while %1$s is open.</string>
 </resources>
