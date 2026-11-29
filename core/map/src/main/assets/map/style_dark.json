@@ -364,9 +364,9 @@
         "text-max-angle": 35
       },
       "paint": {
-        "text-color": "#DCE7F7",
-        "text-halo-color": "#0C121B",
-        "text-halo-width": 2.0
+        "text-color": "#EEF5FF",
+        "text-halo-color": "#0A1019",
+        "text-halo-width": 2.6
       }
     },
     {
@@ -374,20 +374,20 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "transportation_name",
-      "minzoom": 12.5,
+      "minzoom": 13.5,
       "filter": ["!in", "class", "motorway", "trunk", "primary", "secondary"],
       "layout": {
         "symbol-placement": "line",
-        "symbol-spacing": 240,
+        "symbol-spacing": 260,
         "text-field": ["coalesce", ["get", "name:tr"], ["get", "name"], ["get", "name:latin"]],
         "text-font": ["Noto Sans Regular"],
-        "text-size": ["interpolate", ["linear"], ["zoom"], 12.5, 10.5, 16, 12.5, 18, 14],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 13.5, 11, 16, 12.5, 18, 14],
         "text-max-angle": 35
       },
       "paint": {
-        "text-color": "#B8C7DA",
-        "text-halo-color": "#0C121B",
-        "text-halo-width": 1.8
+        "text-color": "#C9D8EA",
+        "text-halo-color": "#0A1019",
+        "text-halo-width": 2.3
       }
     },
     {

@@ -1819,6 +1819,44 @@ private fun SettingsOverlayContent(
             }
         }
 
+        // 3D Driving Camera Perspective (Close 3D / Balanced 3D / Wide)
+        Text(stringResource(R.string.settings_nav_camera_title), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.settings_nav_camera_hint), style = DriveTheme.typography.labelSmall, color = c.textMuted)
+        SegmentedChoice(
+            options = com.driveos.core.map.settings.CameraViewPreset.entries,
+            selected = uiState.overlay.cameraViewPreset,
+            label = { it.localizedLabel() },
+            enabled = true,
+            onSelect = { preset -> onEvent(DashboardEvent.SetCameraViewPreset(preset)) },
+        )
+
+        // Map Visual Detail Density (Minimal / Normal / Detailed) + 3D Buildings + HUD Detail toggles
+        Text(stringResource(R.string.settings_map_detail_title), style = DriveTheme.typography.labelLarge, color = c.textPrimary)
+        Text(stringResource(R.string.settings_map_detail_hint), style = DriveTheme.typography.labelSmall, color = c.textMuted)
+        SegmentedChoice(
+            options = com.driveos.core.map.settings.MapDetailLevel.entries,
+            selected = uiState.overlay.mapDetailLevel,
+            label = { it.localizedLabel() },
+            enabled = true,
+            onSelect = { level -> onEvent(DashboardEvent.SetMapDetailLevel(level)) },
+        )
+
+        DriveSwitchRow(
+            label = stringResource(R.string.settings_show_3d_buildings),
+            supporting = stringResource(R.string.settings_show_3d_buildings_desc),
+            checked = uiState.overlay.show3dBuildings,
+            enabled = uiState.overlay.mapDetailLevel != com.driveos.core.map.settings.MapDetailLevel.MINIMAL,
+            onCheckedChange = { show -> onEvent(DashboardEvent.SetShow3dBuildings(show)) },
+        )
+
+        DriveSwitchRow(
+            label = stringResource(R.string.settings_nav_hud_extra),
+            supporting = stringResource(R.string.settings_nav_hud_extra_desc),
+            checked = uiState.overlay.showNavExtraDetails,
+            enabled = true,
+            onCheckedChange = { show -> onEvent(DashboardEvent.SetShowNavExtraDetails(show)) },
+        )
+
         HairlineDivider()
 
         // AI Voice Navigation Studio (Built-in CC0 Neural Voice Pack, Neural Street-Name TTS, Luxury Chimes, or Optional Cloud AI API)
@@ -1867,6 +1905,20 @@ private fun SettingsOverlayContent(
                     onClick = { onEvent(DashboardEvent.SetVoiceMode(mode)) },
                 )
             }
+        }
+        if (uiState.overlay.voiceMode != com.driveos.core.map.settings.VoiceGuidanceMode.MUTED) {
+            Text(
+                stringResource(R.string.settings_voice_detail_title),
+                style = DriveTheme.typography.labelLarge,
+                color = c.textPrimary,
+            )
+            SegmentedChoice(
+                options = com.driveos.core.map.settings.VoiceDetailLevel.entries,
+                selected = uiState.overlay.voiceDetailLevel,
+                label = { it.localizedLabel() },
+                enabled = true,
+                onSelect = { level -> onEvent(DashboardEvent.SetVoiceDetailLevel(level)) },
+            )
         }
         if (uiState.overlay.voiceMode == com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL) {
             Text(

@@ -57,6 +57,42 @@ enum class NavVoiceProfile(val assetFolder: String) {
     MERT("mert"),
 }
 
+/** 3D driving camera perspective preset (controls zoom closeness, pitch angle, and forward horizon). */
+enum class CameraViewPreset {
+    /** Close, low-angle driver's-eye 3D cockpit view (Google/Yandex style) so forks & exits are unmistakable. */
+    CLOSE_3D,
+
+    /** Balanced mid-range 3D view. */
+    BALANCED_3D,
+
+    /** Higher, wider overview angle showing more surrounding streets. */
+    WIDE,
+}
+
+/** Map visual detail / POI density level applied live to MapLibre layers without style reloads. */
+enum class MapDetailLevel {
+    /** Clean roads + major street/city names only (hides POI icons, minor labels, and buildings). */
+    MINIMAL,
+
+    /** Balanced driving map: major landmarks & road/city names without noisy shop/cafe clutter. */
+    STANDARD,
+
+    /** Full map detail including dense POIs and all building layers. */
+    DETAILED,
+}
+
+/** Spoken turn-by-turn guidance verbosity. */
+enum class VoiceDetailLevel {
+    /** Short & quiet: only near/immediate turn prompts, no route-start chatter or long street names. */
+    MINIMAL,
+
+    /** Balanced (default): 200 m + immediate prompts in city; adds 500 m early notice for ramps/forks/roundabouts. */
+    STANDARD,
+
+    /** Full detail: 500 m + 200 m + immediate prompts on every turn, route-start greeting, and full street names. */
+    DETAILED,
+}
+
 /**
  * Network endpoints and navigation presentation preferences used by :core:map.
  */
@@ -69,8 +105,13 @@ data class MapEndpoints(
     val valhallaUrl: String = VALHALLA_FOSSGIS_URL,
     val userAgent: String = userAgentFor("dev"),
     val mapStyle: MapStylePreset = MapStylePreset.AUTO,
+    val cameraViewPreset: CameraViewPreset = CameraViewPreset.CLOSE_3D,
+    val mapDetailLevel: MapDetailLevel = MapDetailLevel.STANDARD,
+    val show3dBuildings: Boolean = true,
+    val showNavExtraDetails: Boolean = true,
     val voiceMode: VoiceGuidanceMode = VoiceGuidanceMode.AI_NEURAL,
     val voiceProfile: NavVoiceProfile = NavVoiceProfile.NISA,
+    val voiceDetailLevel: VoiceDetailLevel = VoiceDetailLevel.STANDARD,
     val customTtsUrl: String = "",
     val customTtsApiKey: String = "",
     val customTtsModel: String = DEFAULT_CUSTOM_TTS_MODEL,
@@ -155,8 +196,13 @@ class SharedPrefsMapServiceSettings @Inject constructor(
             .putString(KEY_OSRM, e.osrmUrl)
             .putString(KEY_VALHALLA, e.valhallaUrl)
             .putString(KEY_MAP_STYLE, e.mapStyle.name)
+            .putString(KEY_CAMERA_PRESET, e.cameraViewPreset.name)
+            .putString(KEY_MAP_DETAIL, e.mapDetailLevel.name)
+            .putBoolean(KEY_SHOW_3D_BUILDINGS, e.show3dBuildings)
+            .putBoolean(KEY_SHOW_NAV_EXTRA_DETAILS, e.showNavExtraDetails)
             .putString(KEY_VOICE_MODE, e.voiceMode.name)
             .putString(KEY_VOICE_PROFILE, e.voiceProfile.name)
+            .putString(KEY_VOICE_DETAIL, e.voiceDetailLevel.name)
             .putString(KEY_CUSTOM_TTS_URL, e.customTtsUrl)
             .putString(KEY_CUSTOM_TTS_KEY, e.customTtsApiKey)
             .putString(KEY_CUSTOM_TTS_MODEL, e.customTtsModel)
@@ -181,12 +227,23 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         mapStyle = prefs.getString(KEY_MAP_STYLE, null)
             ?.let { name -> MapStylePreset.entries.firstOrNull { it.name == name } }
             ?: defaults.mapStyle,
+        cameraViewPreset = prefs.getString(KEY_CAMERA_PRESET, null)
+            ?.let { name -> CameraViewPreset.entries.firstOrNull { it.name == name } }
+            ?: defaults.cameraViewPreset,
+        mapDetailLevel = prefs.getString(KEY_MAP_DETAIL, null)
+            ?.let { name -> MapDetailLevel.entries.firstOrNull { it.name == name } }
+            ?: defaults.mapDetailLevel,
+        show3dBuildings = prefs.getBoolean(KEY_SHOW_3D_BUILDINGS, defaults.show3dBuildings),
+        showNavExtraDetails = prefs.getBoolean(KEY_SHOW_NAV_EXTRA_DETAILS, defaults.showNavExtraDetails),
         voiceMode = prefs.getString(KEY_VOICE_MODE, null)
             ?.let { name -> VoiceGuidanceMode.entries.firstOrNull { it.name == name } }
             ?: defaults.voiceMode,
         voiceProfile = prefs.getString(KEY_VOICE_PROFILE, null)
             ?.let { name -> NavVoiceProfile.entries.firstOrNull { it.name == name } }
             ?: defaults.voiceProfile,
+        voiceDetailLevel = prefs.getString(KEY_VOICE_DETAIL, null)
+            ?.let { name -> VoiceDetailLevel.entries.firstOrNull { it.name == name } }
+            ?: defaults.voiceDetailLevel,
         customTtsUrl = prefs.getString(KEY_CUSTOM_TTS_URL, null) ?: defaults.customTtsUrl,
         customTtsApiKey = prefs.getString(KEY_CUSTOM_TTS_KEY, null) ?: defaults.customTtsApiKey,
         customTtsModel = prefs.getString(KEY_CUSTOM_TTS_MODEL, null) ?: defaults.customTtsModel,
@@ -201,8 +258,13 @@ class SharedPrefsMapServiceSettings @Inject constructor(
         private const val KEY_OSRM = "osrm_url"
         private const val KEY_VALHALLA = "valhalla_url"
         private const val KEY_MAP_STYLE = "map_style_preset"
+        private const val KEY_CAMERA_PRESET = "camera_view_preset"
+        private const val KEY_MAP_DETAIL = "map_detail_level"
+        private const val KEY_SHOW_3D_BUILDINGS = "show_3d_buildings"
+        private const val KEY_SHOW_NAV_EXTRA_DETAILS = "show_nav_extra_details"
         private const val KEY_VOICE_MODE = "voice_guidance_mode"
         private const val KEY_VOICE_PROFILE = "nav_voice_profile"
+        private const val KEY_VOICE_DETAIL = "voice_detail_level"
         private const val KEY_CUSTOM_TTS_URL = "custom_tts_url"
         private const val KEY_CUSTOM_TTS_KEY = "custom_tts_key"
         private const val KEY_CUSTOM_TTS_MODEL = "custom_tts_model"

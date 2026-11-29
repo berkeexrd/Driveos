@@ -108,8 +108,13 @@ data class DashboardOverlayState(
     val mapCameraCommand: MapCameraCommand? = null,
     val droppedPin: DroppedPinState? = null,
     val mapStyle: com.driveos.core.map.settings.MapStylePreset = com.driveos.core.map.settings.MapStylePreset.AUTO,
+    val cameraViewPreset: com.driveos.core.map.settings.CameraViewPreset = com.driveos.core.map.settings.CameraViewPreset.CLOSE_3D,
+    val mapDetailLevel: com.driveos.core.map.settings.MapDetailLevel = com.driveos.core.map.settings.MapDetailLevel.STANDARD,
+    val show3dBuildings: Boolean = true,
+    val showNavExtraDetails: Boolean = true,
     val voiceMode: com.driveos.core.map.settings.VoiceGuidanceMode = com.driveos.core.map.settings.VoiceGuidanceMode.AI_NEURAL,
     val voiceProfile: com.driveos.core.map.settings.NavVoiceProfile = com.driveos.core.map.settings.NavVoiceProfile.NISA,
+    val voiceDetailLevel: com.driveos.core.map.settings.VoiceDetailLevel = com.driveos.core.map.settings.VoiceDetailLevel.STANDARD,
     val customTtsUrl: String = "",
     val customTtsApiKey: String = "",
     val customTtsModel: String = com.driveos.core.map.settings.MapEndpoints.DEFAULT_CUSTOM_TTS_MODEL,
@@ -267,8 +272,13 @@ sealed interface DashboardEvent {
     data object ClearDroppedPin : DashboardEvent
     data object ToggleDayNight : DashboardEvent
     data class SetMapStyle(val style: com.driveos.core.map.settings.MapStylePreset) : DashboardEvent
+    data class SetCameraViewPreset(val preset: com.driveos.core.map.settings.CameraViewPreset) : DashboardEvent
+    data class SetMapDetailLevel(val level: com.driveos.core.map.settings.MapDetailLevel) : DashboardEvent
+    data class SetShow3dBuildings(val show: Boolean) : DashboardEvent
+    data class SetShowNavExtraDetails(val show: Boolean) : DashboardEvent
     data class SetVoiceMode(val mode: com.driveos.core.map.settings.VoiceGuidanceMode) : DashboardEvent
     data class SetVoiceProfile(val profile: com.driveos.core.map.settings.NavVoiceProfile) : DashboardEvent
+    data class SetVoiceDetailLevel(val level: com.driveos.core.map.settings.VoiceDetailLevel) : DashboardEvent
     data object CycleVoiceMode : DashboardEvent
     data object PreviewNavVoice : DashboardEvent
     data class UpdateCustomTts(

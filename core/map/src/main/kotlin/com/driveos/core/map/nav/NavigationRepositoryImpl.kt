@@ -1,6 +1,7 @@
 package com.driveos.core.map.nav
 
 import com.driveos.core.map.geo.GeoMath
+import com.driveos.core.map.settings.MapServiceSettings
 import com.driveos.core.map.voice.NavVoiceController
 import com.driveos.core.map.voice.NavigationAnnouncement
 import com.driveos.core.map.voice.NavigationAnnouncementPlanner
@@ -65,6 +66,7 @@ class NavigationRepositoryImpl @Inject constructor(
     private val nominatim: NominatimClient,
     private val routing: RoutingClient,
     private val voiceController: NavVoiceController,
+    private val mapServiceSettings: MapServiceSettings,
     private val clock: DriveClock,
     @ApplicationScope private val scope: CoroutineScope,
     @Dispatcher(DriveDispatchers.IO) private val io: CoroutineDispatcher,
@@ -188,7 +190,8 @@ class NavigationRepositoryImpl @Inject constructor(
                     simulatedSpeedKph = null,
                 )
                 _state.value = active
-                speakAsync(announcementPlanner.onRouteStarted(isTr))
+                announcementPlanner.onRouteStarted(isTr, mapServiceSettings.endpoints.value.voiceDetailLevel)
+                    ?.let { speakAsync(it) }
                 guidanceJob = scope.launch(io) {
                     trackGuidance(destination, primary, alternatives, tracker)
                 }
@@ -229,7 +232,8 @@ class NavigationRepositoryImpl @Inject constructor(
                 simulatedSpeedKph = SIM_CRUISE_KPH,
             )
             _state.value = active
-            speakAsync(announcementPlanner.onRouteStarted(isTr))
+            announcementPlanner.onRouteStarted(isTr, mapServiceSettings.endpoints.value.voiceDetailLevel)
+                ?.let { speakAsync(it) }
             guidanceJob = scope.launch(io) {
                 runSimulatedDrive(destination, primary, alternatives, tracker)
             }
@@ -368,7 +372,11 @@ class NavigationRepositoryImpl @Inject constructor(
                             }
                         }
                     } else {
-                        announcementPlanner.onProgress(active, isTr)?.let { speakAsync(it) }
+                        announcementPlanner.onProgress(
+                            active = active,
+                            isTurkish = isTr,
+                            detail = mapServiceSettings.endpoints.value.voiceDetailLevel,
+                        )?.let { speakAsync(it) }
                     }
                 }
         } catch (ce: CancellationException) {
@@ -423,7 +431,11 @@ class NavigationRepositoryImpl @Inject constructor(
                     simulatedSpeedKph = kotlin.math.round(speedKph),
                 )
                 _state.value = active
-                announcementPlanner.onProgress(active, isTr)?.let { speakAsync(it) }
+                announcementPlanner.onProgress(
+                    active = active,
+                    isTurkish = isTr,
+                    detail = mapServiceSettings.endpoints.value.voiceDetailLevel,
+                )?.let { speakAsync(it) }
             }
         } catch (ce: CancellationException) {
             throw ce

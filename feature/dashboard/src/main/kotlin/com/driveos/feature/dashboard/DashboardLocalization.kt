@@ -132,6 +132,27 @@ internal fun com.driveos.core.map.settings.NavVoiceProfile.localizedLabel(): Str
 }
 
 @Composable
+internal fun com.driveos.core.map.settings.CameraViewPreset.localizedLabel(): String = when (this) {
+    com.driveos.core.map.settings.CameraViewPreset.CLOSE_3D -> stringResource(R.string.camera_preset_close)
+    com.driveos.core.map.settings.CameraViewPreset.BALANCED_3D -> stringResource(R.string.camera_preset_balanced)
+    com.driveos.core.map.settings.CameraViewPreset.WIDE -> stringResource(R.string.camera_preset_wide)
+}
+
+@Composable
+internal fun com.driveos.core.map.settings.MapDetailLevel.localizedLabel(): String = when (this) {
+    com.driveos.core.map.settings.MapDetailLevel.MINIMAL -> stringResource(R.string.map_detail_minimal)
+    com.driveos.core.map.settings.MapDetailLevel.STANDARD -> stringResource(R.string.map_detail_standard)
+    com.driveos.core.map.settings.MapDetailLevel.DETAILED -> stringResource(R.string.map_detail_detailed)
+}
+
+@Composable
+internal fun com.driveos.core.map.settings.VoiceDetailLevel.localizedLabel(): String = when (this) {
+    com.driveos.core.map.settings.VoiceDetailLevel.MINIMAL -> stringResource(R.string.voice_detail_minimal)
+    com.driveos.core.map.settings.VoiceDetailLevel.STANDARD -> stringResource(R.string.voice_detail_standard)
+    com.driveos.core.map.settings.VoiceDetailLevel.DETAILED -> stringResource(R.string.voice_detail_detailed)
+}
+
+@Composable
 internal fun LayoutMode.localizedLabel(): String = when (this) {
     LayoutMode.COMPACT_LANDSCAPE -> stringResource(R.string.enum_layout_compact)
     LayoutMode.STANDARD_LANDSCAPE -> stringResource(R.string.enum_layout_standard)

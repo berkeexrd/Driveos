@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.driveos.core.map.gl.MapLibreMapRenderer
 import com.driveos.core.map.gl.MapLibreSupport
 import com.driveos.core.map.lite.LiteMapRenderer
+import com.driveos.core.map.settings.CameraViewPreset
+import com.driveos.core.map.settings.MapDetailLevel
 import com.driveos.core.map.settings.MapStylePreset
 import com.driveos.core.map.tiles.LocalMapTileSource
 import com.driveos.core.model.GeoPoint
@@ -20,10 +22,10 @@ import com.driveos.core.model.VehicleState
 
 /** Interactive camera modes supported by both MapLibre GL and Lite Canvas renderers. */
 enum class MapCameraMode {
-    /** Heading-up 3D driving perspective (`tilt = 45°`, `FOLLOW_ZOOM = 16`). */
+    /** Heading-up 3D driving perspective (`tilt = 58-62°`, close navigation zoom). */
     FOLLOW_3D,
 
-    /** North-up 2D top-down follow perspective (`tilt = 0°`, `FOLLOW_ZOOM = 15.5`). */
+    /** North-up 2D top-down follow perspective (`tilt = 0°`). */
     FOLLOW_2D,
 
     /** Full-route north-up overview fitting origin, destination, and route geometry inside visible insets. */
@@ -63,6 +65,9 @@ data class MapSafeMargins(
  * @property accentArgb route stroke / chevron halo accent ([com.driveos.core.model.ThemeSettings.accentArgb]).
  * @property isNight night (dark tokens) vs day style.
  * @property mapStyle selected visual style preset ([MapStylePreset.AUTO], [MapStylePreset.BRIGHT], [MapStylePreset.DARK], [MapStylePreset.SATELLITE]).
+ * @property cameraViewPreset 3D driving camera closeness & pitch preset ([CameraViewPreset.CLOSE_3D], [CameraViewPreset.BALANCED_3D], [CameraViewPreset.WIDE]).
+ * @property mapDetailLevel live MapLibre POI & label density ([MapDetailLevel.MINIMAL], [MapDetailLevel.STANDARD], [MapDetailLevel.DETAILED]).
+ * @property show3dBuildings whether 3D building extrusions are rendered on the map.
  * @property followVehicle legacy convenience flag (derived from [cameraMode] when true).
  * @property cameraMode active camera tracking / 3D / overview / free-pan mode.
  * @property cameraCommand optional one-shot zoom/recenter/focus command with unique monotonic [MapCameraCommand.id].
@@ -87,6 +92,9 @@ data class DriveMapState(
     val droppedPin: GeoPoint? = null,
     val safeMargins: MapSafeMargins = MapSafeMargins(),
     val mapStyle: MapStylePreset = MapStylePreset.AUTO,
+    val cameraViewPreset: CameraViewPreset = CameraViewPreset.CLOSE_3D,
+    val mapDetailLevel: MapDetailLevel = MapDetailLevel.STANDARD,
+    val show3dBuildings: Boolean = true,
     val remainingRouteGeometry: List<GeoPoint>? = null,
     val alternativeRoutes: List<Route> = emptyList(),
     val nextManeuverLocation: GeoPoint? = null,

@@ -1,5 +1,6 @@
 package com.driveos.core.map.voice
 
+import com.driveos.core.map.settings.VoiceDetailLevel
 import com.driveos.core.model.Maneuver
 import com.driveos.core.model.ManeuverType
 import com.driveos.core.model.NavigationState
@@ -24,7 +25,7 @@ data class NavigationAnnouncement(
 
 /**
  * Pure, unit-tested state machine deciding *when* and *what* DriveOS announces during turn-by-turn guidance.
- * Prevents duplicate announcements, stages prompts at 500 m / 200 m / immediate turn, and rate-limits off-route cues.
+ * Prevents duplicate announcements, adapts verbosity to [VoiceDetailLevel], and rate-limits off-route cues.
  */
 class NavigationAnnouncementPlanner {
     private var lastManeuverKey: String? = null
@@ -39,8 +40,12 @@ class NavigationAnnouncementPlanner {
         announcedArrival = false
     }
 
-    fun onRouteStarted(isTurkish: Boolean): NavigationAnnouncement {
+    fun onRouteStarted(
+        isTurkish: Boolean,
+        detail: VoiceDetailLevel = VoiceDetailLevel.DETAILED,
+    ): NavigationAnnouncement? {
         reset()
+        if (detail == VoiceDetailLevel.MINIMAL) return null
         return NavigationAnnouncement(
             clipId = "route_start",
             chime = ChimeKind.TURN,
@@ -88,10 +93,16 @@ class NavigationAnnouncementPlanner {
         )
     }
 
-    fun onProgress(active: NavigationState.Active, isTurkish: Boolean): NavigationAnnouncement? {
+    fun onProgress(
+        active: NavigationState.Active,
+        isTurkish: Boolean,
+        detail: VoiceDetailLevel = VoiceDetailLevel.DETAILED,
+    ): NavigationAnnouncement? {
         val m = active.nextManeuver ?: return null
         val dist = active.distanceToNextManeuverMeters ?: return null
         if (m.type == ManeuverType.DEPART || m.type == ManeuverType.ARRIVE) return null
+        // In minimal/standard mode, skip noisy "continue straight" chatter.
+        if (detail != VoiceDetailLevel.DETAILED && m.type == ManeuverType.STRAIGHT) return null
 
         val key = "${active.nextManeuverIndex}|${m.type.name}|${m.streetName.orEmpty()}|${m.exitNumber ?: 0}"
         if (key != lastManeuverKey) {
@@ -99,14 +110,21 @@ class NavigationAnnouncementPlanner {
             spokenStages.clear()
         }
 
+        val allowFarStage = when (detail) {
+            VoiceDetailLevel.MINIMAL -> false
+            VoiceDetailLevel.STANDARD -> m.type in HIGH_SPEED_FAR_MANEUVERS
+            VoiceDetailLevel.DETAILED -> true
+        }
+
         val stage = when {
             dist <= IMMEDIATE_THRESHOLD_M && AnnouncementStage.IMMEDIATE_NOW !in spokenStages -> AnnouncementStage.IMMEDIATE_NOW
             dist in NEAR_MIN_M..NEAR_MAX_M && AnnouncementStage.NEAR_200 !in spokenStages -> AnnouncementStage.NEAR_200
-            dist in FAR_MIN_M..FAR_MAX_M && AnnouncementStage.FAR_500 !in spokenStages -> AnnouncementStage.FAR_500
+            allowFarStage && dist in FAR_MIN_M..FAR_MAX_M && AnnouncementStage.FAR_500 !in spokenStages -> AnnouncementStage.FAR_500
             else -> return null
         }
         spokenStages += stage
-        return buildTurnAnnouncement(m, stage, isTurkish)
+        val includeStreet = detail != VoiceDetailLevel.MINIMAL
+        return buildTurnAnnouncement(m, stage, isTurkish, includeStreet = includeStreet)
     }
 
     companion object {
@@ -116,6 +134,16 @@ class NavigationAnnouncementPlanner {
         private const val NEAR_MAX_M = 270.0
         private const val IMMEDIATE_THRESHOLD_M = 65.0
         private const val REROUTE_COOLDOWN_MS = 15_000L
+
+        private val HIGH_SPEED_FAR_MANEUVERS = setOf(
+            ManeuverType.RAMP_LEFT,
+            ManeuverType.RAMP_RIGHT,
+            ManeuverType.FORK_LEFT,
+            ManeuverType.FORK_RIGHT,
+            ManeuverType.MERGE,
+            ManeuverType.ROUNDABOUT,
+            ManeuverType.ROUNDABOUT_EXIT,
+        )
 
         fun sampleAnnouncement(isTurkish: Boolean): NavigationAnnouncement = NavigationAnnouncement(
             clipId = "dist_200_right",
@@ -132,6 +160,7 @@ class NavigationAnnouncementPlanner {
             maneuver: Maneuver,
             stage: AnnouncementStage,
             isTurkish: Boolean,
+            includeStreet: Boolean = true,
         ): NavigationAnnouncement {
             val suffix = clipSuffix(maneuver.type)
             val clipId = when (stage) {
@@ -148,7 +177,7 @@ class NavigationAnnouncementPlanner {
                     }
                 }
             }
-            val spoken = buildSpokenText(maneuver, stage, isTurkish)
+            val spoken = buildSpokenText(maneuver, stage, isTurkish, includeStreet)
             return NavigationAnnouncement(
                 clipId = clipId,
                 chime = ChimeKind.TURN,
@@ -170,8 +199,13 @@ class NavigationAnnouncementPlanner {
             else -> "straight"
         }
 
-        private fun buildSpokenText(maneuver: Maneuver, stage: AnnouncementStage, isTurkish: Boolean): String {
-            val street = maneuver.streetName?.trim()?.takeIf { it.isNotEmpty() }
+        private fun buildSpokenText(
+            maneuver: Maneuver,
+            stage: AnnouncementStage,
+            isTurkish: Boolean,
+            includeStreet: Boolean,
+        ): String {
+            val street = if (includeStreet) maneuver.streetName?.trim()?.takeIf { it.isNotEmpty() } else null
             if (isTurkish) {
                 val distPrefix = when (stage) {
                     AnnouncementStage.FAR_500 -> "500 metre sonra "

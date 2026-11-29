@@ -3,33 +3,50 @@ package com.driveos.core.map.gl
 import com.driveos.core.map.MapCameraMode
 import com.driveos.core.map.geo.AngleMath
 import com.driveos.core.map.geo.GeoMath
+import com.driveos.core.map.settings.CameraViewPreset
 import com.driveos.core.model.GeoPoint
 import kotlin.math.abs
 import kotlin.math.exp
 
 /**
- * Continuous speed-adaptive and turn-approach driving camera zoom & 3D tilt (Google Maps / Apple Maps style).
+ * Continuous speed-adaptive and turn-approach driving camera zoom & 3D tilt (Google Maps / Yandex Navi style).
  * Uses smooth piecewise-linear + smoothstep blending instead of hard thresholds so zoom and pitch never jump.
+ * Supports [CameraViewPreset.CLOSE_3D] (default driver's-eye cockpit view), [CameraViewPreset.BALANCED_3D],
+ * and [CameraViewPreset.WIDE].
  */
 internal fun computeDrivingCameraZoomAndTilt(
     speedKph: Float,
     distanceToNextManeuverMeters: Double?,
     is3d: Boolean,
+    preset: CameraViewPreset = CameraViewPreset.CLOSE_3D,
 ): Pair<Double, Double> {
     val speed = speedKph.coerceAtLeast(0f).toDouble()
+    val zoomOffset = when (preset) {
+        CameraViewPreset.CLOSE_3D -> 0.0
+        CameraViewPreset.BALANCED_3D -> -0.7
+        CameraViewPreset.WIDE -> -1.4
+    }
+    val tiltOffset = when (preset) {
+        CameraViewPreset.CLOSE_3D -> 0.0
+        CameraViewPreset.BALANCED_3D -> -6.0
+        CameraViewPreset.WIDE -> -13.0
+    }
+
+    // Close driver's-eye zoom curve: keeps forks, ramps, and lane splits unmistakable at real driving speeds.
     val speedZoom = when {
-        speed <= 25.0 -> 16.6
-        speed <= 55.0 -> lerp(16.6, 16.0, (speed - 25.0) / 30.0)
-        speed <= 90.0 -> lerp(16.0, 15.2, (speed - 55.0) / 35.0)
-        speed <= 120.0 -> lerp(15.2, 14.6, (speed - 90.0) / 30.0)
-        else -> 14.6
-    }
-    val speedTilt = when {
-        speed <= 25.0 -> 44.0
-        speed <= 60.0 -> lerp(44.0, 49.0, (speed - 25.0) / 35.0)
-        speed <= 105.0 -> lerp(49.0, 54.0, (speed - 60.0) / 45.0)
-        else -> 54.0
-    }
+        speed <= 25.0 -> 17.9
+        speed <= 55.0 -> lerp(17.9, 17.3, (speed - 25.0) / 30.0)
+        speed <= 90.0 -> lerp(17.3, 16.6, (speed - 55.0) / 35.0)
+        speed <= 125.0 -> lerp(16.6, 16.0, (speed - 90.0) / 35.0)
+        else -> 16.0
+    } + zoomOffset
+
+    val speedTilt = (when {
+        speed <= 25.0 -> 57.5
+        speed <= 60.0 -> lerp(57.5, 60.0, (speed - 25.0) / 35.0)
+        speed <= 105.0 -> lerp(60.0, 62.0, (speed - 60.0) / 45.0)
+        else -> 62.0
+    } + tiltOffset).coerceIn(38.0, 62.0)
 
     val turnBlend = if (distanceToNextManeuverMeters == null) {
         0.0
@@ -39,22 +56,25 @@ internal fun computeDrivingCameraZoomAndTilt(
         raw * raw * (3.0 - 2.0 * raw) // smoothstep
     }
 
-    val baseZoom = lerp(speedZoom, maxOf(speedZoom, TURN_APPROACH_ZOOM), turnBlend)
-    val baseTilt = lerp(speedTilt, TURN_APPROACH_TILT, turnBlend)
+    val turnTargetZoom = (TURN_APPROACH_ZOOM + zoomOffset).coerceAtLeast(15.5)
+    val turnTargetTilt = (TURN_APPROACH_TILT + tiltOffset).coerceIn(38.0, 60.0)
+
+    val baseZoom = lerp(speedZoom, maxOf(speedZoom, turnTargetZoom), turnBlend)
+    val baseTilt = lerp(speedTilt, turnTargetTilt, turnBlend)
 
     return if (is3d) {
         baseZoom to baseTilt
     } else {
-        (baseZoom - 0.5).coerceAtLeast(13.5) to 0.0
+        (baseZoom - 0.6).coerceAtLeast(13.5) to 0.0
     }
 }
 
 private fun lerp(a: Double, b: Double, t: Double): Double = a + (b - a) * t
 
 private const val TURN_APPROACH_START_M = 360.0
-private const val TURN_APPROACH_PEAK_M = 120.0
-private const val TURN_APPROACH_ZOOM = 17.2
-private const val TURN_APPROACH_TILT = 47.0
+private const val TURN_APPROACH_PEAK_M = 100.0
+private const val TURN_APPROACH_ZOOM = 18.4
+private const val TURN_APPROACH_TILT = 56.5
 
 /**
  * Snapshot produced on each VSync frame by [MapDrivingMotionController].
@@ -112,6 +132,7 @@ internal class MapDrivingMotionController {
 
     private var lastComposedMode: MapCameraMode? = null
     private var activeCameraMode: MapCameraMode = MapCameraMode.FOLLOW_3D
+    private var cameraViewPreset: CameraViewPreset = CameraViewPreset.CLOSE_3D
     private var targetSpeedKph = 0f
     private var targetDistToManeuver: Double? = null
     private var hasRoute = false
@@ -124,8 +145,8 @@ internal class MapDrivingMotionController {
     private var camLat = 0.0
     private var camLon = 0.0
     private var camBearingDeg = 0.0
-    private var camZoom = 16.0
-    private var camTilt = 45.0
+    private var camZoom = 17.6
+    private var camTilt = 58.0
     private var camCatchupRemainingSec = 0.0
 
     // Last rendered values for strict diff-gating (avoid redundant native JNI/GeoJSON calls when stationary).
@@ -161,6 +182,7 @@ internal class MapDrivingMotionController {
         anchorXFraction: Float,
         anchorYFraction: Float,
         nowNanos: Long,
+        cameraViewPreset: CameraViewPreset = CameraViewPreset.CLOSE_3D,
     ): Boolean {
         var woke = false
 
@@ -187,13 +209,15 @@ internal class MapDrivingMotionController {
             this.targetDistToManeuver != distanceToNextManeuverMeters ||
             this.hasRoute != hasRoute ||
             this.anchorXFraction != anchorXFraction ||
-            this.anchorYFraction != anchorYFraction
+            this.anchorYFraction != anchorYFraction ||
+            this.cameraViewPreset != cameraViewPreset
         ) {
             this.targetSpeedKph = speedKph
             this.targetDistToManeuver = distanceToNextManeuverMeters
             this.hasRoute = hasRoute
             this.anchorXFraction = anchorXFraction
             this.anchorYFraction = anchorYFraction
+            this.cameraViewPreset = cameraViewPreset
             if (isTrackedMode(activeCameraMode) && hasPuck) {
                 woke = true
             }
@@ -601,8 +625,9 @@ internal class MapDrivingMotionController {
             speedKph = targetSpeedKph,
             distanceToNextManeuverMeters = if (hasRoute) targetDistToManeuver else null,
             is3d = is3d,
+            preset = cameraViewPreset,
         )
-        return (baseZoom + userZoomOffset).coerceIn(11.5, 18.5) to baseTilt
+        return (baseZoom + userZoomOffset).coerceIn(11.5, 19.2) to baseTilt
     }
 
     private fun isTrackedMode(mode: MapCameraMode): Boolean =

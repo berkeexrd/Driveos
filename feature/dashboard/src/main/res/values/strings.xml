@@ -448,4 +448,22 @@
     <string name="voice_profile_nisa">Nisa · Calm</string>
     <string name="voice_profile_defne">Defne · Bright</string>
     <string name="voice_profile_mert">Mert · Male</string>
+    <string name="settings_nav_camera_title">3D Camera Perspective</string>
+    <string name="settings_nav_camera_hint">Closer 3D view keeps forks, exits, and ramps clear while driving.</string>
+    <string name="camera_preset_close">Close 3D</string>
+    <string name="camera_preset_balanced">Balanced 3D</string>
+    <string name="camera_preset_wide">Wide View</string>
+    <string name="settings_map_detail_title">Map Detail Level</string>
+    <string name="settings_map_detail_hint">Control how many place icons and street labels appear on the map.</string>
+    <string name="map_detail_minimal">Minimal</string>
+    <string name="map_detail_standard">Normal</string>
+    <string name="map_detail_detailed">Detailed</string>
+    <string name="settings_show_3d_buildings">3D Buildings</string>
+    <string name="settings_show_3d_buildings_desc">Turn off for cleaner city intersections and extra GPU smoothness.</string>
+    <string name="settings_nav_hud_extra">Detailed On-Screen Guidance</string>
+    <string name="settings_nav_hud_extra_desc">Show \"Then…\" secondary turn bar and alternative route chips while navigating.</string>
+    <string name="settings_voice_detail_title">Voice Prompt Frequency</string>
+    <string name="voice_detail_minimal">Brief</string>
+    <string name="voice_detail_standard">Normal</string>
+    <string name="voice_detail_detailed">Detailed</string>
 </resources>

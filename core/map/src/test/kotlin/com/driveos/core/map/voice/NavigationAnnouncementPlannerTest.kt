@@ -45,7 +45,7 @@ class NavigationAnnouncementPlannerTest {
     @Test
     fun `stages 500m 200m and immediate prompts once per maneuver and resets on next maneuver`() {
         val planner = NavigationAnnouncementPlanner()
-        val startTr = planner.onRouteStarted(isTurkish = true)
+        val startTr = planner.onRouteStarted(isTurkish = true)!!
         assertThat(startTr.clipId).isEqualTo("route_start")
         assertThat(startTr.chime).isEqualTo(ChimeKind.TURN)
         assertThat(startTr.spokenText).contains("Rota başlatıldı")
@@ -132,8 +132,38 @@ class NavigationAnnouncementPlannerTest {
         assertThat(highwayZoom).isLessThan(cityZoom)
         assertThat(highwayTilt).isGreaterThan(cityTilt)
         assertThat(turnZoom).isGreaterThan(cityZoom)
-        assertThat(turnTilt).isGreaterThan(40.0)
+        assertThat(turnTilt).isGreaterThan(50.0)
         assertThat(twoDTilt).isEqualTo(0.0)
         assertThat(twoDZoom).isLessThan(turnZoom)
+
+        // Close 3D default is closer and lower-angled than Balanced and Wide presets
+        val (closeZoom, closeTilt) = computeDrivingCameraZoomAndTilt(60f, 500.0, is3d = true, preset = com.driveos.core.map.settings.CameraViewPreset.CLOSE_3D)
+        val (balZoom, balTilt) = computeDrivingCameraZoomAndTilt(60f, 500.0, is3d = true, preset = com.driveos.core.map.settings.CameraViewPreset.BALANCED_3D)
+        val (wideZoom, wideTilt) = computeDrivingCameraZoomAndTilt(60f, 500.0, is3d = true, preset = com.driveos.core.map.settings.CameraViewPreset.WIDE)
+        assertThat(closeZoom).isGreaterThan(balZoom)
+        assertThat(balZoom).isGreaterThan(wideZoom)
+        assertThat(closeTilt).isGreaterThan(balTilt)
+        assertThat(balTilt).isGreaterThan(wideTilt)
+    }
+
+    @Test
+    fun `voice detail levels filter route start, 500m prompts, and street-name verbosity`() {
+        val planner = NavigationAnnouncementPlanner()
+        val cityRight = Maneuver(ManeuverType.RIGHT, 600.0, "Bağdat Cd")
+        val highwayRamp = Maneuver(ManeuverType.RAMP_RIGHT, 600.0, "TEM Bağlantısı")
+
+        // MINIMAL skips route start, skips 500 m, and drops street name at 200 m
+        assertThat(planner.onRouteStarted(isTurkish = true, detail = com.driveos.core.map.settings.VoiceDetailLevel.MINIMAL)).isNull()
+        assertThat(planner.onProgress(activeState(cityRight, 510.0), isTurkish = true, detail = com.driveos.core.map.settings.VoiceDetailLevel.MINIMAL)).isNull()
+        val minimalNear = planner.onProgress(activeState(cityRight, 200.0), isTurkish = true, detail = com.driveos.core.map.settings.VoiceDetailLevel.MINIMAL)
+        assertThat(minimalNear).isNotNull()
+        assertThat(minimalNear!!.spokenText).doesNotContain("Bağdat Cd")
+
+        // STANDARD skips 500 m for regular city turns, but still gives 500 m advance notice for highway ramps/forks
+        planner.reset()
+        assertThat(planner.onProgress(activeState(cityRight, 510.0), isTurkish = true, detail = com.driveos.core.map.settings.VoiceDetailLevel.STANDARD)).isNull()
+        val rampFar = planner.onProgress(activeState(highwayRamp, 510.0, index = 2), isTurkish = true, detail = com.driveos.core.map.settings.VoiceDetailLevel.STANDARD)
+        assertThat(rampFar).isNotNull()
+        assertThat(rampFar!!.clipId).isEqualTo("dist_500_ramp_right")
     }
 }

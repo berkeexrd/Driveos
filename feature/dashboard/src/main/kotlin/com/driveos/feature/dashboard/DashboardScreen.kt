@@ -169,6 +169,9 @@ fun DashboardScreen(
                     uiState.overlay.mapCameraCommand,
                     uiState.overlay.droppedPin?.point,
                     uiState.overlay.mapStyle,
+                    uiState.overlay.cameraViewPreset,
+                    uiState.overlay.mapDetailLevel,
+                    uiState.overlay.show3dBuildings,
                     safeMargins,
                 ) {
                     DriveMapState(
@@ -187,6 +190,9 @@ fun DashboardScreen(
                         droppedPin = uiState.overlay.droppedPin?.point,
                         safeMargins = safeMargins,
                         mapStyle = uiState.overlay.mapStyle,
+                        cameraViewPreset = uiState.overlay.cameraViewPreset,
+                        mapDetailLevel = uiState.overlay.mapDetailLevel,
+                        show3dBuildings = uiState.overlay.show3dBuildings,
                         remainingRouteGeometry = activeNavForMap?.remainingGeometry,
                         alternativeRoutes = activeNavForMap?.alternativeRoutes.orEmpty(),
                         nextManeuverLocation = activeNavForMap?.nextManeuver?.location,
@@ -316,6 +322,7 @@ fun DashboardScreen(
                         if (!isPhonePortrait &&
                             layoutInfo.composition != LayoutComposition.PORTRAIT &&
                             activeNavForMap != null &&
+                            uiState.overlay.showNavExtraDetails &&
                             activeNavForMap.alternativeRoutes.isNotEmpty() &&
                             uiState.overlay.activeDockOverlay == null &&
                             !uiState.overlay.showTurnStepsSheet
@@ -899,12 +906,16 @@ private fun PortraitDashboardLayout(
                     ActiveNavTopBanner(
                         activeNav = activeNav,
                         speedUnit = uiState.units.speed,
+                        showExtraDetails = uiState.overlay.showNavExtraDetails,
                         onToggleSteps = { onEvent(DashboardEvent.ToggleTurnSteps) },
                         onOpenSearch = { onEvent(DashboardEvent.OpenSearch) },
                         onStop = { onEvent(DashboardEvent.StopNavigation) },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (activeNav.alternativeRoutes.isNotEmpty() && !uiState.overlay.showTurnStepsSheet) {
+                    if (uiState.overlay.showNavExtraDetails &&
+                        activeNav.alternativeRoutes.isNotEmpty() &&
+                        !uiState.overlay.showTurnStepsSheet
+                    ) {
                         AlternativeRoutesRow(
                             activeNav = activeNav,
                             speedUnit = uiState.units.speed,
@@ -1250,7 +1261,7 @@ internal fun DashboardInfoPanel(
                         }
                     }
                     val following = activeNav.followingManeuver
-                    if (following != null && !compact) {
+                    if (following != null && !compact && uiState.overlay.showNavExtraDetails) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2161,6 +2172,7 @@ private fun MapControlStack(
 private fun ActiveNavTopBanner(
     activeNav: NavigationState.Active,
     speedUnit: com.driveos.core.model.SpeedUnit,
+    showExtraDetails: Boolean,
     onToggleSteps: () -> Unit,
     onOpenSearch: () -> Unit,
     onStop: () -> Unit,
@@ -2299,7 +2311,7 @@ private fun ActiveNavTopBanner(
 
             // "Then ..." secondary maneuver strip when two turns follow closely
             val following = activeNav.followingManeuver
-            if (following != null) {
+            if (following != null && showExtraDetails) {
                 HairlineDivider()
                 Row(
                     modifier = Modifier

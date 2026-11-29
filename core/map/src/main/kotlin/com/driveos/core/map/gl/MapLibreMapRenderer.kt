@@ -34,6 +34,8 @@ import com.driveos.core.map.MapCameraAction
 import com.driveos.core.map.MapCameraMode
 import com.driveos.core.map.MapDimens
 import com.driveos.core.map.MapSafeMargins
+import com.driveos.core.map.settings.CameraViewPreset
+import com.driveos.core.map.settings.MapDetailLevel
 import com.driveos.core.map.settings.MapEndpoints
 import com.driveos.core.map.settings.MapStylePreset
 import com.driveos.core.map.settings.SharedPrefsMapServiceSettings
@@ -167,6 +169,8 @@ internal fun MapLibreMapRenderer(
     val rawHeadingDeg = state.snappedBearingDeg ?: state.vehicle?.headingDeg
     val drivingSpeedKph = state.drivingSpeedKph ?: state.vehicle?.speedKph ?: 0f
 
+    val latestCameraViewPreset by rememberUpdatedState(state.cameraViewPreset)
+
     // Push latest motion targets synchronously with ZERO Compose state writes or extra recompositions.
     SideEffect {
         val woke = motionController.updateInputs(
@@ -179,6 +183,7 @@ internal fun MapLibreMapRenderer(
             anchorXFraction = state.anchorXFraction,
             anchorYFraction = state.anchorYFraction,
             nowNanos = System.nanoTime(),
+            cameraViewPreset = state.cameraViewPreset,
         )
         if (woke) {
             motionWakeChannel.trySend(Unit)
@@ -229,7 +234,7 @@ internal fun MapLibreMapRenderer(
                         applyVehiclePuckFrame(handles, frame)
                     }
                     if (frame.updateCamera) {
-                        applyFollowCameraFrame(map, mv, frame)
+                        applyFollowCameraFrame(map, mv, frame, latestCameraViewPreset)
                     }
 
                     // Drain any coalesced wake signal that arrived while this frame was running.
@@ -343,6 +348,7 @@ internal fun MapLibreMapRenderer(
         }
         map.setStyle(Style.Builder().fromJson(styleJson)) { style ->
             val handles = installOverlayLayers(style, state.accentArgb, density)
+            applyMapDetailVisibility(style, state.mapDetailLevel, state.show3dBuildings)
             loadedStyleAsset = targetStyleAsset
             routeTrimState.lastRouteIdentity = null
             routeTrimState.lastTrimUptimeMs = 0L
@@ -353,7 +359,7 @@ internal fun MapLibreMapRenderer(
                         CameraPosition.Builder()
                             .target(LatLng(DEFAULT_INITIAL_LAT, DEFAULT_INITIAL_LON))
                             .zoom(DEFAULT_INITIAL_ZOOM)
-                            .tilt(if (state.cameraMode == MapCameraMode.FOLLOW_3D) 35.0 else 0.0)
+                            .tilt(if (state.cameraMode == MapCameraMode.FOLLOW_3D) 48.0 else 0.0)
                             .build(),
                     ),
                 )
@@ -362,6 +368,13 @@ internal fun MapLibreMapRenderer(
             motionWakeChannel.trySend(Unit)
             onMapReady()
         }
+    }
+
+    // Live map detail & 3D buildings toggle (zero style reload).
+    LaunchedEffect(overlayHandles, state.mapDetailLevel, state.show3dBuildings) {
+        val handles = overlayHandles ?: return@LaunchedEffect
+        if (!handles.style.isFullyLoaded) return@LaunchedEffect
+        applyMapDetailVisibility(handles.style, state.mapDetailLevel, state.show3dBuildings)
     }
 
     // 1. Update tinted icons & route accent colors ONLY when the loaded style or accent color actually changes.
@@ -594,6 +607,7 @@ internal fun MapLibreMapRenderer(
                     }
                     mv.addOnDidFinishRenderingFrameListener(firstFrameListener)
                     mv.getMapAsync { map ->
+                        runCatching { map.setMaxPitchPreference(65.0) }
                         map.uiSettings.apply {
                             isAttributionEnabled = true
                             isLogoEnabled = false
@@ -666,6 +680,8 @@ private const val ROUTE_SOURCE_ID = "driveos-route-source"
 private const val ROUTE_GLOW_LAYER_ID = "driveos-route-glow"
 private const val ROUTE_CASING_LAYER_ID = "driveos-route-casing"
 private const val ROUTE_LINE_LAYER_ID = "driveos-route-line"
+private const val ROUTE_ARROWS_LAYER_ID = "driveos-route-arrows"
+private const val ROUTE_ARROW_ICON_ID = "driveos-route-arrow-chevron"
 
 private const val NEXT_TURN_SOURCE_ID = "driveos-next-turn-source"
 private const val NEXT_TURN_LAYER_ID = "driveos-next-turn-layer"
@@ -703,13 +719,53 @@ private fun loadStyleJson(context: Context, asset: String, tileJsonUrl: String):
 private fun lightweightPointSourceOptions(): GeoJsonOptions =
     GeoJsonOptions().withMaxZoom(16).withBuffer(0).withTolerance(0f)
 
+/** Finds the lowest label/symbol layer in the loaded map style so route lines render underneath all road & place names. */
+private fun findFirstLabelLayerId(style: Style): String? {
+    val preferred = listOf("water-label", "highway-shield", "road-label-major", "road-label-minor")
+    for (id in preferred) {
+        if (style.getLayer(id) != null) return id
+    }
+    return style.layers.firstOrNull { it is SymbolLayer }?.id
+}
+
+private fun applyMapDetailVisibility(
+    style: Style,
+    detailLevel: MapDetailLevel,
+    show3dBuildings: Boolean,
+) {
+    if (!style.isFullyLoaded) return
+    fun setVisible(layerId: String, visible: Boolean) {
+        style.getLayer(layerId)?.setProperties(
+            PropertyFactory.visibility(if (visible) Property.VISIBLE else Property.NONE),
+        )
+    }
+    val notMinimal = detailLevel != MapDetailLevel.MINIMAL
+    setVisible("poi-detail", detailLevel == MapDetailLevel.DETAILED)
+    setVisible("poi-major", notMinimal)
+    setVisible("aerodrome-label", notMinimal)
+    setVisible("road-label-minor", notMinimal)
+    setVisible("building-3d", show3dBuildings && notMinimal)
+    setVisible("building-2d", notMinimal)
+    setVisible("landuse-residential", notMinimal)
+    setVisible("landuse-commercial", notMinimal)
+}
+
 private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float): StyleOverlayHandles {
-    // 1. Alternative routes underneath the primary route
+    val firstLabelLayerId = findFirstLabelLayerId(style)
+    fun addRouteLayer(layer: org.maplibre.android.style.layers.Layer) {
+        if (firstLabelLayerId != null) {
+            style.addLayerBelow(layer, firstLabelLayerId)
+        } else {
+            style.addLayer(layer)
+        }
+    }
+
+    // 1. Alternative routes underneath the primary route and underneath all road labels
     if (style.getSource(ALT_ROUTE_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(ALT_ROUTE_SOURCE_ID))
     }
     if (style.getLayer(ALT_ROUTE_CASING_LAYER_ID) == null) {
-        style.addLayer(
+        addRouteLayer(
             LineLayer(ALT_ROUTE_CASING_LAYER_ID, ALT_ROUTE_SOURCE_ID).withProperties(
                 PropertyFactory.lineColor(ALT_ROUTE_CASING_COLOR),
                 PropertyFactory.lineOpacity(0.65f),
@@ -720,7 +776,7 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
         )
     }
     if (style.getLayer(ALT_ROUTE_LINE_LAYER_ID) == null) {
-        style.addLayer(
+        addRouteLayer(
             LineLayer(ALT_ROUTE_LINE_LAYER_ID, ALT_ROUTE_SOURCE_ID).withProperties(
                 PropertyFactory.lineColor(ALT_ROUTE_LINE_COLOR),
                 PropertyFactory.lineOpacity(0.75f),
@@ -731,12 +787,12 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
         )
     }
 
-    // 2. Subtle traveled route trail behind vehicle
+    // 2. Subtle traveled route trail behind vehicle (underneath labels)
     if (style.getSource(TRAVELED_ROUTE_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(TRAVELED_ROUTE_SOURCE_ID))
     }
     if (style.getLayer(TRAVELED_ROUTE_LAYER_ID) == null) {
-        style.addLayer(
+        addRouteLayer(
             LineLayer(TRAVELED_ROUTE_LAYER_ID, TRAVELED_ROUTE_SOURCE_ID).withProperties(
                 PropertyFactory.lineColor(accentArgb),
                 PropertyFactory.lineOpacity(0.24f),
@@ -747,12 +803,12 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
         )
     }
 
-    // 3. Glowing remaining route ahead (tighter blur reduces tiled-GPU fragment overdraw)
+    // 3. Glowing remaining route ahead + directional flow arrows (all strictly underneath road & street labels)
     if (style.getSource(ROUTE_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(ROUTE_SOURCE_ID))
     }
     if (style.getLayer(ROUTE_GLOW_LAYER_ID) == null) {
-        style.addLayer(
+        addRouteLayer(
             LineLayer(ROUTE_GLOW_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
                 PropertyFactory.lineColor(accentArgb),
                 PropertyFactory.lineOpacity(0.24f),
@@ -764,7 +820,7 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
         )
     }
     if (style.getLayer(ROUTE_CASING_LAYER_ID) == null) {
-        style.addLayer(
+        addRouteLayer(
             LineLayer(ROUTE_CASING_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
                 PropertyFactory.lineColor(ROUTE_CASING_COLOR),
                 PropertyFactory.lineWidth(MapDimens.ROUTE_CASING_DP),
@@ -774,7 +830,7 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
         )
     }
     if (style.getLayer(ROUTE_LINE_LAYER_ID) == null) {
-        style.addLayer(
+        addRouteLayer(
             LineLayer(ROUTE_LINE_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
                 PropertyFactory.lineColor(accentArgb),
                 PropertyFactory.lineWidth(MapDimens.ROUTE_LINE_DP),
@@ -783,8 +839,23 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
             ),
         )
     }
+    style.addImage(ROUTE_ARROW_ICON_ID, createRouteArrowBitmap(density))
+    if (style.getLayer(ROUTE_ARROWS_LAYER_ID) == null) {
+        addRouteLayer(
+            SymbolLayer(ROUTE_ARROWS_LAYER_ID, ROUTE_SOURCE_ID).withProperties(
+                PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
+                PropertyFactory.symbolSpacing(92f),
+                PropertyFactory.iconImage(ROUTE_ARROW_ICON_ID),
+                PropertyFactory.iconSize(0.75f),
+                PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                PropertyFactory.iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
+                PropertyFactory.iconAllowOverlap(false),
+                PropertyFactory.iconIgnorePlacement(true),
+            ),
+        )
+    }
 
-    // 4. On-map next-turn highlight node
+    // 4. On-map next-turn highlight node (above labels so junctions & forks stand out clearly)
     if (style.getSource(NEXT_TURN_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(NEXT_TURN_SOURCE_ID, lightweightPointSourceOptions()))
     }
@@ -831,7 +902,7 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
         )
     }
 
-    // 7. Vehicle chevron puck on top of all route layers
+    // 7. Vehicle chevron puck on top of all route and label layers
     if (style.getSource(VEHICLE_SOURCE_ID) == null) {
         style.addSource(GeoJsonSource(VEHICLE_SOURCE_ID, lightweightPointSourceOptions()))
     }
@@ -893,13 +964,28 @@ private fun applyVehiclePuckFrame(handles: StyleOverlayHandles, frame: DrivingMo
     }
 }
 
-private fun applyFollowCameraFrame(map: MapLibreMap, mapView: MapView, frame: DrivingMotionFrame) {
+private fun applyFollowCameraFrame(
+    map: MapLibreMap,
+    mapView: MapView,
+    frame: DrivingMotionFrame,
+    preset: CameraViewPreset,
+) {
     val w = mapView.width
     val h = mapView.height
+    // In 3D cockpit driving on landscape head units, place the vehicle lower on screen so ~73% ahead shows forks & exits.
+    val effectiveAnchorY = if (w > h && frame.camTilt >= 30.0) {
+        when (preset) {
+            CameraViewPreset.CLOSE_3D -> frame.anchorYFraction.coerceAtLeast(0.73f)
+            CameraViewPreset.BALANCED_3D -> frame.anchorYFraction.coerceAtLeast(0.69f)
+            CameraViewPreset.WIDE -> frame.anchorYFraction
+        }
+    } else {
+        frame.anchorYFraction
+    }
     val leftPad = if (w > 0) (w * (frame.anchorXFraction - 0.5f) * 2f).coerceAtLeast(0f).toDouble() else 0.0
     val rightPad = if (w > 0) (w * (0.5f - frame.anchorXFraction) * 2f).coerceAtLeast(0f).toDouble() else 0.0
-    val topPad = if (h > 0) (h * (frame.anchorYFraction - 0.5f) * 2f).coerceAtLeast(0f).toDouble() else 0.0
-    val bottomPad = if (h > 0) (h * (0.5f - frame.anchorYFraction) * 2f).coerceAtLeast(0f).toDouble() else 0.0
+    val topPad = if (h > 0) (h * (effectiveAnchorY - 0.5f) * 2f).coerceAtLeast(0f).toDouble() else 0.0
+    val bottomPad = if (h > 0) (h * (0.5f - effectiveAnchorY) * 2f).coerceAtLeast(0f).toDouble() else 0.0
     val pos = CameraPosition.Builder()
         .target(LatLng(frame.camLat, frame.camLon))
         .zoom(frame.camZoom)
@@ -1074,5 +1160,42 @@ private fun createChevronBitmap(accentArgb: Int, density: Float): Bitmap {
     }
     canvas.drawPath(path, strokePaint)
     canvas.drawPath(path, fillPaint)
+    return bmp
+}
+
+/**
+ * Generates a crisp forward-pointing chevron (`>` along +X) placed along the active route line
+ * (`SYMBOL_PLACEMENT_LINE`) so fork and roundabout travel direction is unmistakable at a glance.
+ */
+private fun createRouteArrowBitmap(density: Float): Bitmap {
+    val sizePx = (20f * density).toInt().coerceIn(20, 64)
+    val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val cx = sizePx * 0.5f
+    val cy = sizePx * 0.5f
+    val halfW = sizePx * 0.24f
+    val halfH = sizePx * 0.30f
+
+    val path = Path().apply {
+        moveTo(cx - halfW * 0.7f, cy - halfH)
+        lineTo(cx + halfW, cy)
+        lineTo(cx - halfW * 0.7f, cy + halfH)
+    }
+    val casingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 3.8f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = 0x660F2A66
+    }
+    val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.2f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = 0xEEFFFFFF.toInt()
+    }
+    canvas.drawPath(path, casingPaint)
+    canvas.drawPath(path, arrowPaint)
     return bmp
 }

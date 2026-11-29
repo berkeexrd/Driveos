@@ -102,8 +102,13 @@ class DashboardViewModel @Inject constructor(
         mapServiceSettings.endpoints.value.let { ep ->
             DashboardOverlayState(
                 mapStyle = ep.mapStyle,
+                cameraViewPreset = ep.cameraViewPreset,
+                mapDetailLevel = ep.mapDetailLevel,
+                show3dBuildings = ep.show3dBuildings,
+                showNavExtraDetails = ep.showNavExtraDetails,
                 voiceMode = ep.voiceMode,
                 voiceProfile = ep.voiceProfile,
+                voiceDetailLevel = ep.voiceDetailLevel,
                 customTtsUrl = ep.customTtsUrl,
                 customTtsApiKey = ep.customTtsApiKey,
                 customTtsModel = ep.customTtsModel,
@@ -303,8 +308,13 @@ class DashboardViewModel @Inject constructor(
                     overlayState.update {
                         it.copy(
                             mapStyle = ep.mapStyle,
+                            cameraViewPreset = ep.cameraViewPreset,
+                            mapDetailLevel = ep.mapDetailLevel,
+                            show3dBuildings = ep.show3dBuildings,
+                            showNavExtraDetails = ep.showNavExtraDetails,
                             voiceMode = ep.voiceMode,
                             voiceProfile = ep.voiceProfile,
+                            voiceDetailLevel = ep.voiceDetailLevel,
                             customTtsUrl = ep.customTtsUrl,
                             customTtsApiKey = ep.customTtsApiKey,
                             customTtsModel = ep.customTtsModel,
@@ -591,6 +601,22 @@ class DashboardViewModel @Inject constructor(
                 mapServiceSettings.update { it.copy(mapStyle = event.style) }
                 overlayState.update { it.copy(mapStyle = event.style) }
             }
+            is DashboardEvent.SetCameraViewPreset -> {
+                mapServiceSettings.update { it.copy(cameraViewPreset = event.preset) }
+                overlayState.update { it.copy(cameraViewPreset = event.preset) }
+            }
+            is DashboardEvent.SetMapDetailLevel -> {
+                mapServiceSettings.update { it.copy(mapDetailLevel = event.level) }
+                overlayState.update { it.copy(mapDetailLevel = event.level) }
+            }
+            is DashboardEvent.SetShow3dBuildings -> {
+                mapServiceSettings.update { it.copy(show3dBuildings = event.show) }
+                overlayState.update { it.copy(show3dBuildings = event.show) }
+            }
+            is DashboardEvent.SetShowNavExtraDetails -> {
+                mapServiceSettings.update { it.copy(showNavExtraDetails = event.show) }
+                overlayState.update { it.copy(showNavExtraDetails = event.show) }
+            }
             is DashboardEvent.SetVoiceMode -> {
                 mapServiceSettings.update { it.copy(voiceMode = event.mode) }
                 overlayState.update { it.copy(voiceMode = event.mode) }
@@ -606,6 +632,10 @@ class DashboardViewModel @Inject constructor(
                         navVoiceController.previewSample(isTurkish = true)
                     }
                 }
+            }
+            is DashboardEvent.SetVoiceDetailLevel -> {
+                mapServiceSettings.update { it.copy(voiceDetailLevel = event.level) }
+                overlayState.update { it.copy(voiceDetailLevel = event.level) }
             }
             DashboardEvent.CycleVoiceMode -> {
                 val next = when (overlayState.value.voiceMode) {

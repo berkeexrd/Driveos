@@ -448,4 +448,22 @@
     <string name="voice_profile_nisa">Nisa · Sakin</string>
     <string name="voice_profile_defne">Defne · Canlı</string>
     <string name="voice_profile_mert">Mert · Erkek</string>
+    <string name="settings_nav_camera_title">3D Kamera Açısı ve Yakınlık</string>
+    <string name="settings_nav_camera_hint">Yakın 3D görünüm yol ayrımlarını, kavşakları ve çıkışları çok daha net gösterir.</string>
+    <string name="camera_preset_close">Yakın 3D</string>
+    <string name="camera_preset_balanced">Orta 3D</string>
+    <string name="camera_preset_wide">Geniş</string>
+    <string name="settings_map_detail_title">Harita Detay Seviyesi</string>
+    <string name="settings_map_detail_hint">Haritada gösterilen mekan simgelerini ve sokak detaylarını ayarlayın.</string>
+    <string name="map_detail_minimal">Sade</string>
+    <string name="map_detail_standard">Normal</string>
+    <string name="map_detail_detailed">Detaylı</string>
+    <string name="settings_show_3d_buildings">3D Binalar</string>
+    <string name="settings_show_3d_buildings_desc">Kapatıldığında şehir içi yol ayrımları daha sade görünür ve GPU rahatlar.</string>
+    <string name="settings_nav_hud_extra">Ekran Navigasyon Detayları</string>
+    <string name="settings_nav_hud_extra_desc">Sürüşte \"Ardından…\" şeridini ve alternatif rota balonlarını göster.</string>
+    <string name="settings_voice_detail_title">Sesli Yönlendirme Sıklığı</string>
+    <string name="voice_detail_minimal">Sade</string>
+    <string name="voice_detail_standard">Normal</string>
+    <string name="voice_detail_detailed">Detaylı</string>
 </resources>
