@@ -43,6 +43,7 @@ internal class RouteProgressTracker(private val route: Route) {
 
     private var lastSimGeomTraveled = Double.NEGATIVE_INFINITY
     private var lastSimRemainingGeom: List<GeoPoint>? = null
+    private var lastEvaluatedTraveledMeters = Double.NEGATIVE_INFINITY
 
     init {
         var acc = 0.0
@@ -138,10 +139,12 @@ internal class RouteProgressTracker(private val route: Route) {
         if (points.size < 2) return emptyRouteProgress(position, nowEpochMs)
 
         val proj = LocalProjection(position)
+        var bestScore = Double.MAX_VALUE
         var bestDist = Double.MAX_VALUE
         var bestTraveled = 0.0
         var bestSnapped = points.first()
         var bestSegmentIdx = 0
+        val prevTraveled = lastEvaluatedTraveledMeters
 
         for (i in 0 until points.lastIndex) {
             val a = points[i]
@@ -157,17 +160,30 @@ internal class RouteProgressTracker(private val route: Route) {
             val px = ax + t * dx
             val py = ay + t * dy
             val err = hypot(px, py)
-            if (err < bestDist) {
+            val segLen = cumulativeMeters[i + 1] - cumulativeMeters[i]
+            val candidateTraveled = cumulativeMeters[i] + t * segLen
+            val continuityPenalty = if (
+                prevTraveled.isFinite() &&
+                (candidateTraveled < prevTraveled - CONTINUITY_BACKWARD_M ||
+                    candidateTraveled > prevTraveled + CONTINUITY_FORWARD_M)
+            ) {
+                CONTINUITY_PENALTY_M
+            } else {
+                0.0
+            }
+            val score = err + continuityPenalty
+            if (score < bestScore) {
+                bestScore = score
                 bestDist = err
                 bestSegmentIdx = i
-                val segLen = cumulativeMeters[i + 1] - cumulativeMeters[i]
-                bestTraveled = cumulativeMeters[i] + t * segLen
+                bestTraveled = candidateTraveled
                 bestSnapped = GeoPoint(
                     lat = proj.lat(py).coerceIn(-90.0, 90.0),
                     lon = proj.lon(px).coerceIn(-180.0, 180.0),
                 )
             }
         }
+        lastEvaluatedTraveledMeters = bestTraveled
 
         val segBearing = GeoMath.bearingDeg(points[bestSegmentIdx], points[bestSegmentIdx + 1]).toFloat()
         val remaining = (totalPolylineMeters - bestTraveled).coerceAtLeast(0.0)
@@ -305,5 +321,8 @@ internal class RouteProgressTracker(private val route: Route) {
         private const val MANEUVER_PASSED_TOLERANCE_M = 8.0
         private const val FOLLOWING_MANEUVER_MAX_GAP_M = 350.0
         private const val SIM_GEOM_REBUILD_METERS = 18.0
+        private const val CONTINUITY_BACKWARD_M = 30.0
+        private const val CONTINUITY_FORWARD_M = 220.0
+        private const val CONTINUITY_PENALTY_M = 14.0
     }
 }

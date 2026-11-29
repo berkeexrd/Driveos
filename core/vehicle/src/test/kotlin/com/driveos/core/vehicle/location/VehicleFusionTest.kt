@@ -96,4 +96,40 @@ class VehicleFusionTest {
         assertThat(m.update(0f, Gear.D, gearInferred = true, nowMs = 49_000L)).isEqualTo(DrivingState.PARKED)
         assertThat(m.update(null, Gear.UNKNOWN, gearInferred = false, nowMs = 65_000L)).isEqualTo(DrivingState.PARKED)
     }
+
+    @Test
+    fun `rejects single-fix multipath teleport spikes and coarse cell-tower fallbacks after GPS lock`() {
+        val fusion = VehicleFusion(gpsSilenceMs = 4_000L)
+        val g1 = LocationFix(41.0000, 29.0000, speedMps = 12f, bearingDeg = 0f, accuracyM = 6f, timeMs = 1_000L, elapsedMs = 1_000L, provider = LocationManager.GPS_PROVIDER)
+        assertThat(fusion.onFix(g1)).isTrue()
+
+        // Sudden 180 m teleport in 1 s (648 km/h) -> rejected as single multipath spike
+        val spike = LocationFix(41.0016, 29.0000, speedMps = 12f, bearingDeg = 0f, accuracyM = 10f, timeMs = 2_000L, elapsedMs = 2_000L, provider = LocationManager.GPS_PROVIDER)
+        assertThat(fusion.onFix(spike)).isFalse()
+        assertThat(fusion.state(2_000L).location!!.lat).isWithin(1e-6).of(41.0000)
+
+        // Normal 12 m progression resumes cleanly
+        val g2 = LocationFix(41.00011, 29.0000, speedMps = 12f, bearingDeg = 0f, accuracyM = 6f, timeMs = 3_000L, elapsedMs = 3_000L, provider = LocationManager.GPS_PROVIDER)
+        assertThat(fusion.onFix(g2)).isTrue()
+        assertThat(fusion.state(3_000L).location!!.lat).isWithin(1e-6).of(41.00011)
+
+        // Coarse 350 m cell-tower fix after GPS silence must NOT hijack map position
+        val coarseNet = LocationFix(41.0100, 29.0100, speedMps = null, bearingDeg = null, accuracyM = 350f, timeMs = 9_000L, elapsedMs = 9_000L, provider = LocationManager.NETWORK_PROVIDER)
+        assertThat(fusion.onFix(coarseNet)).isFalse()
+        assertThat(fusion.state(9_000L).location!!.lat).isWithin(1e-6).of(41.00011)
+    }
+
+    @Test
+    fun `anchors position steady when stopped at a traffic light despite raw GPS jitter`() {
+        val fusion = VehicleFusion()
+        val stopped1 = LocationFix(41.02000, 29.01000, speedMps = 0f, bearingDeg = 45f, accuracyM = 8f, timeMs = 1_000L, elapsedMs = 1_000L, provider = LocationManager.GPS_PROVIDER)
+        assertThat(fusion.onFix(stopped1)).isTrue()
+
+        // ~4 m GPS drift while still stopped -> accepted for freshness, but position stays anchored
+        val jitter = LocationFix(41.020035, 29.010015, speedMps = 0.2f, bearingDeg = 210f, accuracyM = 9f, timeMs = 2_000L, elapsedMs = 2_000L, provider = LocationManager.GPS_PROVIDER)
+        assertThat(fusion.onFix(jitter)).isTrue()
+        val loc = fusion.state(2_000L).location!!
+        assertThat(loc.lat).isWithin(1e-7).of(41.02000)
+        assertThat(loc.lon).isWithin(1e-7).of(29.01000)
+    }
 }

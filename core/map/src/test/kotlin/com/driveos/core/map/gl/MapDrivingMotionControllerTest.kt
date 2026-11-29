@@ -128,4 +128,39 @@ class MapDrivingMotionControllerTest {
         assertThat(catchupFrame.camLat).isGreaterThan(p1.lat)
         assertThat(catchupFrame.needsMoreFrames).isTrue()
     }
+
+    @Test
+    fun `real 1 Hz car GPS locks cadence immediately and glides smoothly across late ticks without freezing`() {
+        val controller = MapDrivingMotionController()
+        val t0 = 10_000_000_000L
+        val p0 = GeoPoint(41.00000, 29.00000)
+        val p1 = GeoPoint(41.00015, 29.00000) // ~16.7 m north (60 km/h)
+        val p2 = GeoPoint(41.00033, 29.00000) // ~20 m further north (arrives 1.2 s late)
+
+        controller.updateInputs(p0, 0f, 60f, null, false, MapCameraMode.FOLLOW_3D, 0.5f, 0.66f, t0)
+        controller.step(0.0)
+
+        // First 1 Hz GPS fix arrives 1.0 s later -> must glide over ~1.05 s, NOT sprint in 0.25 s!
+        controller.updateInputs(p1, 0f, 60f, null, false, MapCameraMode.FOLLOW_3D, 0.5f, 0.66f, t0 + 1_000_000_000L)
+        repeat(30) { controller.step(1.0 / 60.0) } // 0.50 s elapsed
+        val halfSecFrame = controller.step(1.0 / 60.0)
+        assertThat(halfSecFrame.puckLat).isGreaterThan(p0.lat + 0.00005)
+        assertThat(halfSecFrame.puckLat).isLessThan(p1.lat - 0.00004)
+
+        // Continue 0.70 s more (total 1.20 s > 1.05 s) before p2 arrives -> dead-reckoning keeps gliding past p1 without freezing!
+        var prevLat = halfSecFrame.puckLat
+        repeat(42) {
+            val f = controller.step(1.0 / 60.0)
+            assertThat(f.puckLat).isGreaterThan(prevLat)
+            assertThat(f.needsMoreFrames).isTrue()
+            prevLat = f.puckLat
+        }
+        assertThat(prevLat).isGreaterThan(p1.lat)
+
+        // Late p2 arrives -> smoothly glides forward toward p2 with zero jump or backward snap
+        controller.updateInputs(p2, 0f, 60f, null, false, MapCameraMode.FOLLOW_3D, 0.5f, 0.66f, t0 + 2_200_000_000L)
+        val afterP2 = controller.step(1.0 / 60.0)
+        assertThat(afterP2.puckLat).isAtLeast(prevLat)
+        assertThat(afterP2.puckLat).isLessThan(p2.lat)
+    }
 }

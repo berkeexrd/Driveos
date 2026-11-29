@@ -30,6 +30,7 @@ internal fun AppSettingsProto.toDomainAppSettings(): AppSettings = AppSettings(
     onboardingCompleted = onboardingCompleted,
     telemetryEnabled = telemetryEnabled,
     lastDockDestination = enumByNameOrDefault(lastDockDestination, DockDestination.NAVIGATION),
+    lockSearchWhileDriving = lockSearchWhileDriving,
 )
 
 internal fun AppSettingsProto.Builder.applyAppSettings(settings: AppSettings): AppSettingsProto.Builder = apply {
@@ -37,6 +38,7 @@ internal fun AppSettingsProto.Builder.applyAppSettings(settings: AppSettings): A
     onboardingCompleted = settings.onboardingCompleted
     telemetryEnabled = settings.telemetryEnabled
     lastDockDestination = settings.lastDockDestination.name
+    lockSearchWhileDriving = settings.lockSearchWhileDriving
 }
 
 internal fun ThemeSettings.toProto(): ThemeSettingsProto {

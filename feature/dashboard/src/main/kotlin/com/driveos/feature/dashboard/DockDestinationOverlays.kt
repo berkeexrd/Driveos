@@ -274,6 +274,7 @@ private fun NavigationOverlayContent(
 ) {
     val c = DriveTheme.colors
     val keyboardAllowed = uiState.uxRestrictions.keyboardAllowed
+    val searchKeyboardAllowed = uiState.searchKeyboardAllowed
     val maxItems = uiState.uxRestrictions.maxListItems
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -333,36 +334,59 @@ private fun NavigationOverlayContent(
             }
         }
 
-        // Search input (keyboard locked while moving per ADR-012; explicit submit per A-013)
-        if (!keyboardAllowed) {
-            LockoutNotice(stringResource(R.string.lockout_keyboard_search))
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = uiState.overlay.searchQuery,
-                    onValueChange = { onEvent(DashboardEvent.UpdateSearchQuery(it)) },
-                    placeholder = { Text(stringResource(R.string.nav_search_placeholder), color = c.textMuted) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { onEvent(DashboardEvent.SubmitSearch) }),
-                    colors = driveTextFieldColors(),
-                    modifier = Modifier.weight(1f),
-                )
+        // Search input (usable while driving unless strict search lock is enabled; explicit submit per A-013)
+        if (!searchKeyboardAllowed) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LockoutNotice(stringResource(R.string.lockout_keyboard_search))
                 DriveButton(
-                    text = if (uiState.overlay.isSearching) {
-                        stringResource(R.string.nav_searching)
-                    } else {
-                        stringResource(R.string.dashboard_search_short)
-                    },
+                    text = stringResource(R.string.nav_search_unlock_passenger),
                     glyph = DriveGlyph.SEARCH,
-                    style = DriveButtonStyle.PRIMARY,
-                    enabled = !uiState.overlay.isSearching && uiState.overlay.searchQuery.isNotBlank(),
-                    onClick = { onEvent(DashboardEvent.SubmitSearch) },
+                    style = DriveButtonStyle.SECONDARY,
+                    onClick = { onEvent(DashboardEvent.SetLockSearchWhileDriving(false)) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = uiState.overlay.searchQuery,
+                        onValueChange = { onEvent(DashboardEvent.UpdateSearchQuery(it)) },
+                        placeholder = { Text(stringResource(R.string.nav_search_placeholder), color = c.textMuted) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(onSearch = { onEvent(DashboardEvent.SubmitSearch) }),
+                        colors = driveTextFieldColors(),
+                        modifier = Modifier.weight(1f),
+                    )
+                    DriveIconButton(
+                        glyph = DriveGlyph.MIC,
+                        contentDescription = stringResource(R.string.voice_trigger_desc),
+                        onClick = { onEvent(DashboardEvent.TriggerVoice) },
+                    )
+                    DriveButton(
+                        text = if (uiState.overlay.isSearching) {
+                            stringResource(R.string.nav_searching)
+                        } else {
+                            stringResource(R.string.dashboard_search_short)
+                        },
+                        glyph = DriveGlyph.SEARCH,
+                        style = DriveButtonStyle.PRIMARY,
+                        enabled = !uiState.overlay.isSearching && uiState.overlay.searchQuery.isNotBlank(),
+                        onClick = { onEvent(DashboardEvent.SubmitSearch) },
+                    )
+                }
+                if (!keyboardAllowed) {
+                    Text(
+                        text = stringResource(R.string.nav_search_moving_hint),
+                        style = DriveTheme.typography.labelSmall,
+                        color = c.textMuted,
+                    )
+                }
             }
         }
 
@@ -1742,6 +1766,14 @@ private fun SettingsOverlayContent(
             checked = uiState.units.use24HourClock,
             enabled = editable,
             onCheckedChange = { use24 -> onEvent(DashboardEvent.UpdateUnits { it.copy(use24HourClock = use24) }) },
+        )
+
+        DriveSwitchRow(
+            label = stringResource(R.string.settings_lock_search_while_driving),
+            supporting = stringResource(R.string.settings_lock_search_while_driving_desc),
+            checked = uiState.appSettings.lockSearchWhileDriving,
+            enabled = editable,
+            onCheckedChange = { locked -> onEvent(DashboardEvent.SetLockSearchWhileDriving(locked)) },
         )
 
         DriveSwitchRow(

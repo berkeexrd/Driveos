@@ -123,7 +123,14 @@ class PlatformLocationSource @Inject constructor(
             ?.let { trySend(it.toFix()) }
         for (p in providers) {
             try {
-                lm.requestLocationUpdates(p, intervalMs, 0f, listener, Looper.getMainLooper())
+                // Real 1 Hz GNSS chips tick around 990-1010 ms; requesting exactly 1000 ms on Android 10/11
+                // head-unit HALs frequently drops epochs < 1000 ms and causes 2 s position jumps.
+                val effectiveIntervalMs = if (p == LocationManager.GPS_PROVIDER && intervalMs <= 1_000L) {
+                    minOf(intervalMs, GPS_NYQUIST_INTERVAL_MS)
+                } else {
+                    intervalMs
+                }
+                lm.requestLocationUpdates(p, effectiveIntervalMs, 0f, listener, Looper.getMainLooper())
             } catch (e: SecurityException) {
                 refreshAvailability()
             } catch (e: IllegalArgumentException) {
@@ -146,5 +153,6 @@ class PlatformLocationSource @Inject constructor(
 
     private companion object {
         const val LAST_KNOWN_MAX_AGE_MS = 2 * 60_000L
+        const val GPS_NYQUIST_INTERVAL_MS = 500L
     }
 }

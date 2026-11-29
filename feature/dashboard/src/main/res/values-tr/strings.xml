@@ -60,6 +60,8 @@
     <string name="nav_navigating_to">%1$s hedefine gidiliyor</string>
     <string name="nav_stop">Durdur</string>
     <string name="nav_search_placeholder">Adres veya yer ara</string>
+    <string name="nav_search_moving_hint">Hareket halinde · yolcu girişi açık (sesli arama için mikrofona dokunun)</string>
+    <string name="nav_search_unlock_passenger">Yolcuyum · Klavyeyi Aç</string>
     <string name="nav_searching">Aranıyor…</string>
     <string name="nav_search_results">Arama Sonuçları</string>
     <string name="nav_home_and_work">Ev ve İş</string>
@@ -218,6 +220,8 @@
     <string name="settings_overspeed_audio">Hız Aşımı Sesli Uyarısı</string>
     <string name="settings_overspeed_tolerance">Hız Aşımı Toleransı:</string>
     <string name="settings_preferred_nav_app">Tercih Edilen Navigasyon Uygulaması</string>
+    <string name="settings_lock_search_while_driving">Sürüşte adres yazmayı kilitle</string>
+    <string name="settings_lock_search_while_driving_desc">Kapalıyken hareket halindeyken de adres yazıp arama yapılabilir (yolcu kullanımı).</string>
     <string name="settings_profiles">Sürücü ve Araç Profilleri</string>
     <string name="settings_profile_active_name">%1$s (Aktif)</string>
     <string name="settings_profile_activate">Etkinleştir</string>

@@ -45,4 +45,5 @@ message AppSettingsProto {
   string preferred_nav_app = 8;
   repeated WidgetArrangementProto arrangements = 9;
   bool has_active_cache = 10;
+  bool lock_search_while_driving = 11;
 }

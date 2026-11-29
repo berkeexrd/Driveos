@@ -97,7 +97,12 @@ internal class MapDrivingMotionController {
     private var segDurationSec = 0.0
 
     private var lastSampleNanos = Long.MIN_VALUE
+    private var hasMeasuredCadence = false
     private var emaSampleIntervalSec = DEFAULT_SAMPLE_INTERVAL_SEC
+    private var segVelLatPerSec = 0.0
+    private var segVelLonPerSec = 0.0
+    private var deadReckonAllowed = false
+    private var deadReckonElapsedSec = 0.0
 
     private var curPuckLat = 0.0
     private var curPuckLon = 0.0
@@ -199,6 +204,11 @@ internal class MapDrivingMotionController {
                 hasPuck = false
                 segDurationSec = 0.0
                 segElapsedSec = 0.0
+                hasMeasuredCadence = false
+                deadReckonAllowed = false
+                deadReckonElapsedSec = 0.0
+                segVelLatPerSec = 0.0
+                segVelLonPerSec = 0.0
                 woke = true
             }
         } else {
@@ -219,7 +229,12 @@ internal class MapDrivingMotionController {
                     curPuckLon = location.lon
                     segElapsedSec = 0.0
                     segDurationSec = 0.0
+                    hasMeasuredCadence = false
                     emaSampleIntervalSec = DEFAULT_SAMPLE_INTERVAL_SEC
+                    deadReckonAllowed = false
+                    deadReckonElapsedSec = 0.0
+                    segVelLatPerSec = 0.0
+                    segVelLonPerSec = 0.0
                     if (!cameraSeeded && isTrackedMode(activeCameraMode)) {
                         val is3d = activeCameraMode == MapCameraMode.FOLLOW_3D
                         val (z, tilt) = desiredZoomAndTilt(is3d)
@@ -247,18 +262,76 @@ internal class MapDrivingMotionController {
                 } else {
                     if (lastSampleNanos != Long.MIN_VALUE && nowNanos > lastSampleNanos) {
                         val measuredSec = (nowNanos - lastSampleNanos) / 1_000_000_000.0
-                        if (measuredSec in 0.08..2.2) {
-                            emaSampleIntervalSec = (emaSampleIntervalSec * 0.72 + measuredSec * 0.28)
-                                .coerceIn(MIN_SAMPLE_INTERVAL_SEC, MAX_SAMPLE_INTERVAL_SEC)
+                        if (measuredSec in 0.08..2.6) {
+                            // Lock immediately on the first real measured interval (e.g. 1.0 s real car GPS vs
+                            // 0.25 s simulation) so the first several fixes never sprint-and-freeze.
+                            emaSampleIntervalSec = if (!hasMeasuredCadence) {
+                                hasMeasuredCadence = true
+                                measuredSec.coerceIn(MIN_SAMPLE_INTERVAL_SEC, MAX_SAMPLE_INTERVAL_SEC)
+                            } else {
+                                (emaSampleIntervalSec * 0.65 + measuredSec * 0.35)
+                                    .coerceIn(MIN_SAMPLE_INTERVAL_SEC, MAX_SAMPLE_INTERVAL_SEC)
+                            }
                         }
                     }
-                    segStartLat = curPuckLat
-                    segStartLon = curPuckLon
-                    segEndLat = location.lat
-                    segEndLon = location.lon
-                    segElapsedSec = 0.0
-                    // Small 5% cadence cushion keeps velocity continuous if the next tick arrives a few ms late.
-                    segDurationSec = (emaSampleIntervalSec * 1.05).coerceIn(MIN_SAMPLE_INTERVAL_SEC, MAX_GLIDE_SEC)
+
+                    // Guard against small backward jerks if dead-reckoning slightly led a delayed 1 Hz GPS fix.
+                    val dLatToTarget = location.lat - curPuckLat
+                    val dLonToTarget = location.lon - curPuckLon
+                    val ledSlightlyPastFix = deadReckonElapsedSec > 0.0 &&
+                        jumpMeters < MAX_BACKWARD_GUARD_METERS &&
+                        speedKph >= DEAD_RECKON_MIN_SPEED_KPH &&
+                        (dLatToTarget * segVelLatPerSec + dLonToTarget * segVelLonPerSec) < 0.0
+
+                    if (ledSlightlyPastFix) {
+                        segStartLat = curPuckLat
+                        segStartLon = curPuckLon
+                        segEndLat = curPuckLat
+                        segEndLon = curPuckLon
+                        segElapsedSec = 0.0
+                        segDurationSec = 0.0
+                        deadReckonAllowed = false
+                        deadReckonElapsedSec = 0.0
+                    } else {
+                        segStartLat = curPuckLat
+                        segStartLon = curPuckLon
+                        segEndLat = location.lat
+                        segEndLon = location.lon
+                        segElapsedSec = 0.0
+                        deadReckonElapsedSec = 0.0
+                        // Before the first interval is measured, estimate glide time from physical road speed
+                        // so Fix 1 -> Fix 2 glides at natural speed instead of a 250 ms burst.
+                        val baseDurationSec = if (hasMeasuredCadence) {
+                            emaSampleIntervalSec * 1.05
+                        } else if (speedKph >= 4f && jumpMeters >= 1.5) {
+                            jumpMeters / (speedKph / 3.6)
+                        } else {
+                            emaSampleIntervalSec * 1.05
+                        }
+                        segDurationSec = baseDurationSec.coerceIn(MIN_SAMPLE_INTERVAL_SEC, MAX_GLIDE_SEC)
+
+                        // Enable bounded dead-reckoning for ~1 Hz real GNSS cadences so late fixes never freeze.
+                        if (hasMeasuredCadence &&
+                            emaSampleIntervalSec >= REAL_GPS_CADENCE_THRESHOLD_SEC &&
+                            speedKph >= DEAD_RECKON_MIN_SPEED_KPH &&
+                            jumpMeters >= DEAD_RECKON_MIN_MOVE_METERS
+                        ) {
+                            val rawSpeedMps = jumpMeters / segDurationSec
+                            val maxSpeedMps = (speedKph / 3.6) * 1.12
+                            val scale = if (rawSpeedMps > maxSpeedMps && rawSpeedMps > 1e-6) {
+                                maxSpeedMps / rawSpeedMps
+                            } else {
+                                1.0
+                            }
+                            segVelLatPerSec = ((segEndLat - segStartLat) / segDurationSec) * scale
+                            segVelLonPerSec = ((segEndLon - segStartLon) / segDurationSec) * scale
+                            deadReckonAllowed = true
+                        } else {
+                            segVelLatPerSec = 0.0
+                            segVelLonPerSec = 0.0
+                            deadReckonAllowed = false
+                        }
+                    }
                 }
                 lastSampleNanos = nowNanos
                 woke = true
@@ -347,15 +420,28 @@ internal class MapDrivingMotionController {
         val dt = dtSec.coerceIn(0.0, MAX_FRAME_DT_SEC)
         var motionActive = false
 
-        // 1. Advance constant-velocity linear glide for the vehicle puck.
+        // 1. Advance constant-velocity linear glide (+ bounded dead-reckoning for 1 Hz real GPS).
         if (hasPuck) {
             if (segDurationSec > 1e-6 && segElapsedSec < segDurationSec) {
                 segElapsedSec = (segElapsedSec + dt).coerceAtMost(segDurationSec)
                 val t = (segElapsedSec / segDurationSec).coerceIn(0.0, 1.0)
                 curPuckLat = segStartLat + (segEndLat - segStartLat) * t
                 curPuckLon = segStartLon + (segEndLon - segStartLon) * t
-                if (t < 1.0) motionActive = true
-            } else {
+                if (t < 1.0 || (deadReckonAllowed && targetSpeedKph >= DEAD_RECKON_MIN_SPEED_KPH)) {
+                    motionActive = true
+                }
+            } else if (deadReckonAllowed &&
+                targetSpeedKph >= DEAD_RECKON_MIN_SPEED_KPH &&
+                deadReckonElapsedSec < MAX_DEAD_RECKON_SEC
+            ) {
+                val decay = exp(-deadReckonElapsedSec / DEAD_RECKON_DECAY_TAU_SEC)
+                curPuckLat = (curPuckLat + segVelLatPerSec * decay * dt).coerceIn(-90.0, 90.0)
+                curPuckLon = (curPuckLon + segVelLonPerSec * decay * dt).coerceIn(-180.0, 180.0)
+                deadReckonElapsedSec += dt
+                if (deadReckonElapsedSec < MAX_DEAD_RECKON_SEC) {
+                    motionActive = true
+                }
+            } else if (!deadReckonAllowed) {
                 curPuckLat = segEndLat
                 curPuckLon = segEndLon
             }
@@ -528,13 +614,20 @@ internal class MapDrivingMotionController {
     companion object {
         private const val DEFAULT_SAMPLE_INTERVAL_SEC = 0.25
         private const val MIN_SAMPLE_INTERVAL_SEC = 0.16
-        private const val MAX_SAMPLE_INTERVAL_SEC = 1.15
-        private const val MAX_GLIDE_SEC = 1.25
+        private const val MAX_SAMPLE_INTERVAL_SEC = 1.60
+        private const val MAX_GLIDE_SEC = 1.75
         private const val SNAP_TELEPORT_METERS = 350.0
         private const val MAX_FRAME_DT_SEC = 0.05
 
-        private const val PUCK_HEADING_TAU_SEC = 0.15
-        private const val CAM_BEARING_TAU_SEC = 0.20
+        private const val REAL_GPS_CADENCE_THRESHOLD_SEC = 0.55
+        private const val DEAD_RECKON_MIN_SPEED_KPH = 5.0f
+        private const val DEAD_RECKON_MIN_MOVE_METERS = 1.5
+        private const val MAX_DEAD_RECKON_SEC = 0.85
+        private const val DEAD_RECKON_DECAY_TAU_SEC = 0.55
+        private const val MAX_BACKWARD_GUARD_METERS = 10.0
+
+        private const val PUCK_HEADING_TAU_SEC = 0.20
+        private const val CAM_BEARING_TAU_SEC = 0.28
         private const val CAM_ZOOM_TAU_SEC = 0.50
         private const val CAM_TILT_TAU_SEC = 0.45
 

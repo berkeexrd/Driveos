@@ -117,6 +117,8 @@ class DashboardViewModel @Inject constructor(
     private val cameraCommandSeq = AtomicLong(0L)
     private var preferredFollowMode: MapCameraMode = MapCameraMode.FOLLOW_3D
     private var autoRecenterJob: Job? = null
+    @Volatile
+    private var lockSearchWhileDriving: Boolean = false
 
     private val clockTicks: Flow<Pair<Long, Long>> = flow {
         while (true) {
@@ -284,6 +286,15 @@ class DashboardViewModel @Inject constructor(
         observeReverseCameraTrigger()
         observeMapSettings()
         observeNavigationLifecycle()
+        observeSearchLockSetting()
+    }
+
+    private fun observeSearchLockSetting() {
+        viewModelScope.launch {
+            settingsRepository.appSettings.collect { settings ->
+                lockSearchWhileDriving = settings.lockSearchWhileDriving
+            }
+        }
     }
 
     private fun observeMapSettings() {
@@ -454,7 +465,7 @@ class DashboardViewModel @Inject constructor(
                 it.copy(activeDockOverlay = DockDestination.NAVIGATION, isCustomizingLayout = false)
             }
             is DashboardEvent.UpdateSearchQuery -> {
-                if (!drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
+                if (!isSearchKeyboardAllowed()) {
                     showBanner(R.string.banner_keyboard_locked)
                     return
                 }
@@ -471,6 +482,12 @@ class DashboardViewModel @Inject constructor(
                     )
                 }
                 handleSubmitSearch(bypassKeyboardLock = true)
+            }
+            is DashboardEvent.SetLockSearchWhileDriving -> {
+                lockSearchWhileDriving = event.locked
+                viewModelScope.launch {
+                    settingsRepository.updateAppSettings { it.copy(lockSearchWhileDriving = event.locked) }
+                }
             }
             is DashboardEvent.NavigateToDestination -> viewModelScope.launch {
                 launchNavigation(event.destination, event.appOverride)
@@ -869,8 +886,11 @@ class DashboardViewModel @Inject constructor(
         }
     }
 
+    private fun isSearchKeyboardAllowed(): Boolean =
+        !lockSearchWhileDriving || drivingStateRepository.uxRestrictions.value.keyboardAllowed
+
     private fun handleSubmitSearch(bypassKeyboardLock: Boolean = false) {
-        if (!bypassKeyboardLock && !drivingStateRepository.uxRestrictions.value.keyboardAllowed) {
+        if (!bypassKeyboardLock && !isSearchKeyboardAllowed()) {
             showBanner(R.string.banner_search_keyboard_locked)
             return
         }

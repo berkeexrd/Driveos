@@ -60,6 +60,8 @@
     <string name="nav_navigating_to">Navigating to %1$s</string>
     <string name="nav_stop">Stop</string>
     <string name="nav_search_placeholder">Search address or place</string>
+    <string name="nav_search_moving_hint">In motion · passenger entry enabled (tap mic for voice search)</string>
+    <string name="nav_search_unlock_passenger">Passenger · Unlock Keyboard</string>
     <string name="nav_searching">Searching…</string>
     <string name="nav_search_results">Search Results</string>
     <string name="nav_home_and_work">Home &amp; Work</string>
@@ -218,6 +220,8 @@
     <string name="settings_overspeed_audio">Overspeed Audio Chime</string>
     <string name="settings_overspeed_tolerance">Overspeed Tolerance:</string>
     <string name="settings_preferred_nav_app">Preferred Navigation App</string>
+    <string name="settings_lock_search_while_driving">Lock address typing while driving</string>
+    <string name="settings_lock_search_while_driving_desc">Off by default so addresses can be typed in motion (passenger use).</string>
     <string name="settings_profiles">Driver &amp; Vehicle Profiles</string>
     <string name="settings_profile_active_name">%1$s (Active)</string>
     <string name="settings_profile_activate">Activate</string>

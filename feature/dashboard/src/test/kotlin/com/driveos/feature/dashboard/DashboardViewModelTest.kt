@@ -157,25 +157,34 @@ class DashboardViewModelTest {
     }
 
     @Test
-    fun uxLockouts_rejectThemeCustomizationAndKeyboardWhileMovingOrUnknown() = runTest(testDispatcher) {
+    fun uxLockouts_rejectThemeCustomizationAndRespectOptionalDrivingSearchLock() = runTest(testDispatcher) {
         val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             vm.uiState.collect {}
         }
         runCurrent()
 
-        // While MOVING: settings & search keyboard rejected
+        // While MOVING: theme/layout settings stay locked, while destination search typing stays allowed by default
         drivingStateRepo.setState(DrivingState.MOVING)
         runCurrent()
 
         vm.onEvent(DashboardEvent.UpdateTheme { it.copy(iconPack = IconPack.BOLD) })
-        vm.onEvent(DashboardEvent.UpdateSearchQuery("Galata"))
         vm.onEvent(DashboardEvent.OpenCustomization(LayoutMode.STANDARD_LANDSCAPE))
+        vm.onEvent(DashboardEvent.UpdateSearchQuery("Galata"))
         runCurrent()
 
         assertThat(vm.uiState.value.theme.iconPack).isEqualTo(IconPack.LINE)
-        assertThat(vm.uiState.value.overlay.searchQuery).isEmpty()
         assertThat(vm.uiState.value.overlay.isCustomizingLayout).isFalse()
+        assertThat(vm.uiState.value.overlay.searchQuery).isEqualTo("Galata")
+        assertThat(vm.uiState.value.searchKeyboardAllowed).isTrue()
         assertThat(vm.uiState.value.overlay.bannerMessage).isNotNull()
+
+        // Enabling strict driving search lock blocks further query edits while MOVING
+        vm.onEvent(DashboardEvent.SetLockSearchWhileDriving(true))
+        runCurrent()
+        vm.onEvent(DashboardEvent.UpdateSearchQuery("Taksim"))
+        runCurrent()
+        assertThat(vm.uiState.value.searchKeyboardAllowed).isFalse()
+        assertThat(vm.uiState.value.overlay.searchQuery).isEqualTo("Galata")
 
         // UNKNOWN treated as MOVING
         drivingStateRepo.setState(DrivingState.UNKNOWN)
@@ -184,16 +193,16 @@ class DashboardViewModelTest {
         runCurrent()
         assertThat(vm.uiState.value.profiles).hasSize(1)
 
-        // PARKED unlocks editing
+        // PARKED unlocks editing & strict search keyboard
         drivingStateRepo.setState(DrivingState.PARKED)
         runCurrent()
         vm.onEvent(DashboardEvent.UpdateTheme { it.copy(iconPack = IconPack.BOLD) })
-        vm.onEvent(DashboardEvent.UpdateSearchQuery("Galata"))
+        vm.onEvent(DashboardEvent.UpdateSearchQuery("Taksim"))
         vm.onEvent(DashboardEvent.OpenCustomization(LayoutMode.STANDARD_LANDSCAPE))
         runCurrent()
 
         assertThat(vm.uiState.value.theme.iconPack).isEqualTo(IconPack.BOLD)
-        assertThat(vm.uiState.value.overlay.searchQuery).isEqualTo("Galata")
+        assertThat(vm.uiState.value.overlay.searchQuery).isEqualTo("Taksim")
         assertThat(vm.uiState.value.overlay.isCustomizingLayout).isTrue()
 
         collector.cancel()

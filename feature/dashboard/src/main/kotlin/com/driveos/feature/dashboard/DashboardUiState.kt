@@ -186,6 +186,9 @@ data class DashboardUiState(
 
     val isLiteMode: Boolean get() = performancePolicy.tier == PerformanceTier.LITE
 
+    /** Address search keyboard is usable while driving unless the user explicitly enables strict driving search lock. */
+    val searchKeyboardAllowed: Boolean get() = !appSettings.lockSearchWhileDriving || uxRestrictions.keyboardAllowed
+
     /** Third-party plugin cards explicitly marked driving-safe for glanceable dashboard rendering. */
     val drivingSafeExternalWidgets: List<ExternalWidgetCard>
         get() = externalWidgets.filter { it.drivingSafe }
@@ -244,6 +247,7 @@ sealed interface DashboardEvent {
     data class UpdateSearchQuery(val query: String) : DashboardEvent
     data object SubmitSearch : DashboardEvent
     data class SearchCategory(val query: String) : DashboardEvent
+    data class SetLockSearchWhileDriving(val locked: Boolean) : DashboardEvent
     data class NavigateToDestination(val destination: Destination, val appOverride: NavApp? = null) : DashboardEvent
     data class StartSimulatedDrive(val destination: Destination) : DashboardEvent
     data class SelectAlternativeRoute(val index: Int) : DashboardEvent

@@ -17,6 +17,8 @@ data class AppSettings(
     val telemetryEnabled: Boolean = false,
     /** Dock destination selected last; restored on start. */
     val lastDockDestination: DockDestination = DockDestination.NAVIGATION,
+    /** When false (default), destination address search keyboard remains usable while driving (passenger use). */
+    val lockSearchWhileDriving: Boolean = false,
 )
 
 /**

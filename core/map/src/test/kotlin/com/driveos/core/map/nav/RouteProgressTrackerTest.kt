@@ -75,4 +75,29 @@ class RouteProgressTrackerTest {
         assertThat(p30.remainingGeometry.first()).isEqualTo(p30.snappedPoint)
         assertThat(p30.remainingMeters).isWithin(0.1).of(p0.remainingMeters - 30.0)
     }
+
+    @Test
+    fun `continuity hysteresis keeps snapping on current branch when GPS jitters near a returning loop`() {
+        // Out-and-back route whose outbound and return legs run 6 m apart
+        val loopRoute = com.driveos.core.model.Route(
+            distanceMeters = 600.0,
+            durationSec = 60.0,
+            geometry = listOf(
+                GeoPoint(41.00000, 29.00000),
+                GeoPoint(41.00270, 29.00000), // 300 m north
+                GeoPoint(41.00270, 29.00007), // ~6 m east turnaround
+                GeoPoint(41.00000, 29.00007), // 300 m south return leg
+            ),
+            maneuvers = emptyList(),
+        )
+        val tracker = RouteProgressTracker(loopRoute)
+        val now = 1_700_000_000_000L
+
+        val outbound = tracker.evaluate(GeoPoint(41.00050, 29.00000), now)
+        assertThat(outbound.traveledMeters).isLessThan(100.0)
+
+        // GPS drifts 5 m east (slightly closer to the return leg 500 m ahead) -> hysteresis holds outbound leg!
+        val jittered = tracker.evaluate(GeoPoint(41.00060, 29.00006), now + 1_000L)
+        assertThat(jittered.traveledMeters).isLessThan(120.0)
+    }
 }
