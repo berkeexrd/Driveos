@@ -55,6 +55,7 @@ class VehicleFusion(
             }
         }
         if (prev != null && fix.elapsedMs < prev.elapsedMs) return false
+        if (prev != null && fix.elapsedMs == prev.elapsedMs && fix.lat == prev.lat && fix.lon == prev.lon) return false
 
         // Single-fix multipath teleport guard: reject impossible instantaneous jumps unless a second fix confirms.
         if (prev != null) {
@@ -169,15 +170,25 @@ class VehicleFusion(
     }
 
     private fun estimateSpeedKph(prev: LocationFix?, fix: LocationFix): Float? {
-        fix.speedMps?.let { return (it * 3.6f).coerceIn(0f, MAX_PLAUSIBLE_KPH) }
-        if (prev == null) return null
-        val dtMs = fix.elapsedMs - prev.elapsedMs
-        if (dtMs < 500 || dtMs > 15_000) return null
-        val d = GeoMath.haversineMeters(prev.lat, prev.lon, fix.lat, fix.lon)
-        val noise = ((prev.accuracyM ?: 10f) + (fix.accuracyM ?: 10f)) * 0.5
-        if (d <= noise) return 0f
-        val kph = (d / (dtMs / 1000.0) * 3.6).toFloat()
-        return if (kph > MAX_PLAUSIBLE_KPH) null else kph
+        val reportedMps = fix.speedMps
+        if (reportedMps != null && reportedMps >= 0.4f) {
+            return (reportedMps * 3.6f).coerceIn(0f, MAX_PLAUSIBLE_KPH)
+        }
+        if (prev != null) {
+            val dtMs = fix.elapsedMs - prev.elapsedMs
+            if (dtMs in 400L..15_000L) {
+                val d = GeoMath.haversineMeters(prev.lat, prev.lon, fix.lat, fix.lon)
+                val noise = ((prev.accuracyM ?: 10f) + (fix.accuracyM ?: 10f)) * 0.5
+                val moveThreshold = max(noise, 6.0)
+                if (d > moveThreshold) {
+                    val kph = (d / (dtMs / 1000.0) * 3.6).toFloat()
+                    if (kph <= MAX_PLAUSIBLE_KPH) return kph
+                } else if (reportedMps == null) {
+                    return 0f
+                }
+            }
+        }
+        return reportedMps?.let { (it * 3.6f).coerceIn(0f, MAX_PLAUSIBLE_KPH) }
     }
 
     private fun updateHeading(prev: LocationFix?, fix: LocationFix, speedKph: Float?) {

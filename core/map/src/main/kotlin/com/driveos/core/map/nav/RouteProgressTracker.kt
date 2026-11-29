@@ -43,6 +43,8 @@ internal class RouteProgressTracker(private val route: Route) {
 
     private var lastSimGeomTraveled = Double.NEGATIVE_INFINITY
     private var lastSimRemainingGeom: List<GeoPoint>? = null
+    private var lastEvalGeomTraveled = Double.NEGATIVE_INFINITY
+    private var lastEvalRemainingGeom: List<GeoPoint>? = null
     private var lastEvaluatedTraveledMeters = Double.NEGATIVE_INFINITY
 
     init {
@@ -190,7 +192,18 @@ internal class RouteProgressTracker(private val route: Route) {
         val directToDest = GeoMath.haversineMeters(position, points.last())
         val isArrived = remaining <= ARRIVAL_METERS || directToDest <= ARRIVAL_METERS
         val isOffRoute = !isArrived && bestDist >= OFF_ROUTE_METERS
-        val remainingGeom = buildRemainingGeometry(bestSnapped, bestSegmentIdx)
+        val existingGeom = lastEvalRemainingGeom
+        val remainingGeom = if (
+            existingGeom != null &&
+            kotlin.math.abs(bestTraveled - lastEvalGeomTraveled) < EVAL_GEOM_REBUILD_METERS
+        ) {
+            existingGeom
+        } else {
+            buildRemainingGeometry(bestSnapped, bestSegmentIdx).also {
+                lastEvalRemainingGeom = it
+                lastEvalGeomTraveled = bestTraveled
+            }
+        }
 
         return buildProgress(
             snappedPoint = bestSnapped,
@@ -321,6 +334,7 @@ internal class RouteProgressTracker(private val route: Route) {
         private const val MANEUVER_PASSED_TOLERANCE_M = 8.0
         private const val FOLLOWING_MANEUVER_MAX_GAP_M = 350.0
         private const val SIM_GEOM_REBUILD_METERS = 18.0
+        private const val EVAL_GEOM_REBUILD_METERS = 30.0
         private const val CONTINUITY_BACKWARD_M = 30.0
         private const val CONTINUITY_FORWARD_M = 220.0
         private const val CONTINUITY_PENALTY_M = 14.0

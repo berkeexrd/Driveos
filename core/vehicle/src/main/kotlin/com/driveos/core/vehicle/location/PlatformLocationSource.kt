@@ -153,6 +153,6 @@ class PlatformLocationSource @Inject constructor(
 
     private companion object {
         const val LAST_KNOWN_MAX_AGE_MS = 2 * 60_000L
-        const val GPS_NYQUIST_INTERVAL_MS = 500L
+        const val GPS_NYQUIST_INTERVAL_MS = 250L
     }
 }

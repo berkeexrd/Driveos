@@ -102,6 +102,8 @@ data class DriveMapState(
     val snappedLocation: GeoPoint? = null,
     val snappedBearingDeg: Float? = null,
     val drivingSpeedKph: Float? = null,
+    val routeTraveledMeters: Double? = null,
+    val isOffRoute: Boolean = false,
 )
 
 /** Map background token `#0C0F13` (PRODUCT_SPEC map bg). */

@@ -200,6 +200,8 @@ fun DashboardScreen(
                         snappedLocation = activeNavForMap?.snappedLocation,
                         snappedBearingDeg = activeNavForMap?.snappedBearingDeg,
                         drivingSpeedKph = uiState.effectiveSpeedKph,
+                        routeTraveledMeters = activeNavForMap?.traveledMeters,
+                        isOffRoute = activeNavForMap?.isOffRoute == true,
                     )
                 }
 

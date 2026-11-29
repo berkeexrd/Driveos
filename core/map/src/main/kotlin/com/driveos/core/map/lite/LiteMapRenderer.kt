@@ -3,9 +3,6 @@ package com.driveos.core.map.lite
 import android.graphics.Paint as AndroidPaint
 import android.graphics.RectF
 import android.graphics.Typeface
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -16,14 +13,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -55,6 +55,7 @@ import com.driveos.core.map.MapPalette
 import com.driveos.core.map.geo.AngleMath
 import com.driveos.core.map.geo.TileId
 import com.driveos.core.map.geo.WebMercator
+import com.driveos.core.map.gl.MapDrivingMotionController
 import com.driveos.core.map.tiles.LocalMapTileSource
 import com.driveos.core.map.tiles.OpenFreeMapTileSource
 import com.driveos.core.model.GeoPoint
@@ -66,7 +67,9 @@ import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -104,20 +107,63 @@ internal fun LiteMapRenderer(
     var zoomOffset by remember { mutableDoubleStateOf(0.0) }
     var lastHandledCommandId by remember { mutableLongStateOf(-1L) }
 
-    val targetHeading = state.snappedBearingDeg ?: state.vehicle?.headingDeg
-    val headingAnim = remember { Animatable(targetHeading ?: 0f) }
-    LaunchedEffect(targetHeading) {
-        if (targetHeading != null) {
-            val unwrapped = AngleMath.unwrappedTarget(headingAnim.value, targetHeading)
-            headingAnim.animateTo(
-                targetValue = unwrapped,
-                animationSpec = tween(durationMillis = MapDimens.HEADING_ANIMATION_MS, easing = FastOutSlowInEasing),
-            )
+    val rawVehicleLoc = state.snappedLocation ?: state.vehicle?.location
+    val rawHeading = state.snappedBearingDeg ?: state.vehicle?.headingDeg
+    val drivingSpeedKph = state.drivingSpeedKph ?: state.vehicle?.speedKph ?: 0f
+
+    val motionController = remember { MapDrivingMotionController() }
+    val motionWakeChannel = remember { Channel<Unit>(Channel.CONFLATED) }
+    var smoothLoc by remember { mutableStateOf(rawVehicleLoc) }
+    var smoothHeadingState by remember { mutableFloatStateOf(AngleMath.normalize(rawHeading ?: 0f)) }
+
+    SideEffect {
+        val woke = motionController.updateInputs(
+            location = rawVehicleLoc,
+            headingDeg = rawHeading,
+            speedKph = drivingSpeedKph,
+            distanceToNextManeuverMeters = state.distanceToNextManeuverMeters,
+            hasRoute = state.route != null,
+            cameraMode = state.cameraMode,
+            anchorXFraction = state.anchorXFraction,
+            anchorYFraction = state.anchorYFraction,
+            nowNanos = System.nanoTime(),
+            cameraViewPreset = state.cameraViewPreset,
+            routeGeometry = state.route?.geometry,
+            routeTraveledMeters = state.routeTraveledMeters,
+            isOffRoute = state.isOffRoute,
+        )
+        if (woke) {
+            motionWakeChannel.trySend(Unit)
         }
     }
 
-    val smoothHeading = AngleMath.normalize(headingAnim.value)
-    val activeVehicleLoc = state.snappedLocation ?: state.vehicle?.location
+    LaunchedEffect(motionController) {
+        while (isActive) {
+            motionWakeChannel.receive()
+            var lastFrameNanos = 0L
+            var keepRunning = true
+            while (isActive && keepRunning) {
+                keepRunning = withFrameNanos { frameTimeNanos ->
+                    val dtSec = if (lastFrameNanos == 0L) {
+                        0.0
+                    } else {
+                        ((frameTimeNanos - lastFrameNanos) / 1_000_000_000.0).coerceIn(0.0, 0.05)
+                    }
+                    lastFrameNanos = frameTimeNanos
+                    val frame = motionController.step(dtSec)
+                    if (frame.updatePuck) {
+                        smoothLoc = if (frame.hasPuck) GeoPoint(frame.puckLat, frame.puckLon) else null
+                        smoothHeadingState = frame.puckHeadingDeg
+                    }
+                    val extraWake = motionWakeChannel.tryReceive().isSuccess
+                    frame.needsMoreFrames || extraWake
+                }
+            }
+        }
+    }
+
+    val smoothHeading = smoothHeadingState
+    val activeVehicleLoc = if (rawVehicleLoc == null) null else (smoothLoc ?: rawVehicleLoc)
     val effectiveLocation = activeVehicleLoc
         ?: if (state.route == null) GeoPoint(41.0151, 28.9795) else null
 

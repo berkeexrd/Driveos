@@ -467,6 +467,7 @@ class NavigationRepositoryImpl @Inject constructor(
         nextManeuverIndex = nextManeuverIndex,
         isSimulated = isSimulated,
         simulatedSpeedKph = simulatedSpeedKph,
+        traveledMeters = traveledMeters,
     )
 
     private fun isTurkishLocale(): Boolean = Locale.getDefault().language.equals("tr", ignoreCase = true)

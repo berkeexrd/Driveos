@@ -137,6 +137,7 @@ sealed interface NavigationState {
         val nextManeuverIndex: Int = 0,
         val isSimulated: Boolean = false,
         val simulatedSpeedKph: Float? = null,
+        val traveledMeters: Double? = null,
     ) : NavigationState
 
     data class Arrived(val destination: Destination) : NavigationState

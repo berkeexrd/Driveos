@@ -132,4 +132,21 @@ class VehicleFusionTest {
         assertThat(loc.lat).isWithin(1e-7).of(41.02000)
         assertThat(loc.lon).isWithin(1e-7).of(29.01000)
     }
+
+    @Test
+    fun `computes road speed from displacement when head-unit GPS HAL reports zero speed while moving and drops exact duplicates`() {
+        val fusion = VehicleFusion()
+        val f1 = LocationFix(41.00000, 29.00000, speedMps = 0f, bearingDeg = null, accuracyM = 5f, timeMs = 1_000L, elapsedMs = 1_000L, provider = LocationManager.GPS_PROVIDER)
+        assertThat(fusion.onFix(f1)).isTrue()
+        // Exact duplicate callback at same timestamp & coordinates -> ignored
+        assertThat(fusion.onFix(f1)).isFalse()
+
+        // 1 s later, car moved ~20 m north (~72 km/h) even though broken HAL still reports speedMps = 0f
+        val f2 = LocationFix(41.00018, 29.00000, speedMps = 0f, bearingDeg = null, accuracyM = 5f, timeMs = 2_000L, elapsedMs = 2_000L, provider = LocationManager.GPS_PROVIDER)
+        assertThat(fusion.onFix(f2)).isTrue()
+        val state = fusion.state(2_000L)
+        assertThat(state.speedKph!!).isGreaterThan(60f)
+        assertThat(state.headingDeg).isNotNull()
+        assertThat(state.gear).isEqualTo(Gear.D)
+    }
 }

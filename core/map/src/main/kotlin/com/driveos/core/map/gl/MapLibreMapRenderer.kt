@@ -11,6 +11,7 @@ import android.graphics.Shader
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +112,7 @@ private class StyleOverlayHandles(
 ) {
     var lastVehicleVisible: Boolean? = null
     var lastVehicleHeadingDeg: Float = Float.NaN
+    var lastGeoJsonPuckUpdateMs: Long = 0L
     var lastAppliedAccentArgb: Int? = null
 }
 
@@ -147,6 +149,7 @@ internal fun MapLibreMapRenderer(
     }
 
     var mapView by remember { mutableStateOf<MapView?>(null) }
+    var puckOverlayView by remember { mutableStateOf<VehiclePuckOverlayView?>(null) }
     var mapLibreMap by remember { mutableStateOf<MapLibreMap?>(null) }
     var overlayHandles by remember { mutableStateOf<StyleOverlayHandles?>(null) }
     var loadedStyleAsset by remember { mutableStateOf<String?>(null) }
@@ -184,18 +187,22 @@ internal fun MapLibreMapRenderer(
             anchorYFraction = state.anchorYFraction,
             nowNanos = System.nanoTime(),
             cameraViewPreset = state.cameraViewPreset,
+            routeGeometry = state.route?.geometry,
+            routeTraveledMeters = state.routeTraveledMeters,
+            isOffRoute = state.isOffRoute,
         )
         if (woke) {
             motionWakeChannel.trySend(Unit)
         }
     }
 
-    // Unified native-VSync (60/90/120 Hz) driving motion loop: updates puck + follow camera in lockstep
+    // Unified native-VSync (60/90/120 Hz) driving motion loop: updates camera + vehicle chevron in lockstep
     // and suspends at 0% CPU whenever stationary or in FREE/OVERVIEW mode with a stationary puck.
-    LaunchedEffect(mapLibreMap, mapView, overlayHandles) {
+    LaunchedEffect(mapLibreMap, mapView, overlayHandles, puckOverlayView) {
         val map = mapLibreMap ?: return@LaunchedEffect
         val mv = mapView ?: return@LaunchedEffect
         val handles = overlayHandles ?: return@LaunchedEffect
+        val puckOverlay = puckOverlayView
 
         motionController.invalidateRenderedPuck()
         motionController.invalidateRenderedCamera()
@@ -230,11 +237,32 @@ internal fun MapLibreMapRenderer(
 
                     val frame = motionController.step(dtSec)
 
-                    if (frame.updatePuck) {
-                        applyVehiclePuckFrame(handles, frame)
-                    }
+                    // Move camera FIRST so map.projection reflects the exact frame transform for the puck overlay.
                     if (frame.updateCamera) {
                         applyFollowCameraFrame(map, mv, frame, latestCameraViewPreset)
+                    }
+
+                    val useOverlayPuck = puckOverlay != null && frame.hasPuck && frame.isCameraLockedToPuck
+                    if (useOverlayPuck) {
+                        // Hide MapLibre GeoJSON puck during locked driving so 60 Hz setGeoJson() never clogs
+                        // MapLibre's background geojson-vt worker pool on embedded car head units.
+                        hideGeoJsonVehiclePuck(handles)
+                        updateLockedPuckOverlay(
+                            overlay = puckOverlay!!,
+                            map = map,
+                            mapView = mv,
+                            frame = frame,
+                            preset = latestCameraViewPreset,
+                        )
+                    } else {
+                        puckOverlay?.hide()
+                        if (frame.updatePuck || handles.lastVehicleVisible != frame.hasPuck) {
+                            applyVehiclePuckFrame(
+                                handles = handles,
+                                frame = frame,
+                                forceImmediate = handles.lastVehicleVisible != frame.hasPuck || !frame.needsMoreFrames,
+                            )
+                        }
                     }
 
                     // Drain any coalesced wake signal that arrived while this frame was running.
@@ -325,12 +353,12 @@ internal fun MapLibreMapRenderer(
         }
     }
 
-    // Only engage MapLibre's GL-thread sleep throttle when capped below 60 FPS (thermal/power-save).
-    // Passing Int.MAX_VALUE when maxFps >= 60 disables MapRenderer's Thread.sleep() so hardware EGL VSync
-    // drives native 60/90/120 Hz without timer-slack frame drops.
+    // Only engage MapLibre's GL-thread sleep throttle when capped to <= 30 FPS (severe thermal/power-save).
+    // Passing Int.MAX_VALUE above 30 FPS disables MapRenderer's Thread.sleep() so hardware EGL VSync drives
+    // native 60/90/120 Hz cleanly without 45-vs-60 Hz beat-judder or timer-slack frame drops.
     LaunchedEffect(mapView, state.maxFps) {
         mapView?.let { mv ->
-            val effectiveMaxFps = if (state.maxFps >= 60) Int.MAX_VALUE else state.maxFps.coerceIn(1, 59)
+            val effectiveMaxFps = if (state.maxFps > 30) Int.MAX_VALUE else state.maxFps.coerceIn(1, 30)
             runCatching { mv.setMaximumFps(effectiveMaxFps) }
         }
     }
@@ -378,9 +406,12 @@ internal fun MapLibreMapRenderer(
     }
 
     // 1. Update tinted icons & route accent colors ONLY when the loaded style or accent color actually changes.
-    LaunchedEffect(overlayHandles, state.accentArgb) {
+    LaunchedEffect(overlayHandles, puckOverlayView, state.accentArgb) {
         val handles = overlayHandles ?: return@LaunchedEffect
-        if (handles.lastAppliedAccentArgb == state.accentArgb) return@LaunchedEffect
+        if (handles.lastAppliedAccentArgb == state.accentArgb) {
+            puckOverlayView?.ensureAccent(state.accentArgb, density)
+            return@LaunchedEffect
+        }
         val (chevronBmp, pinBmp, turnBmp) = withContext(Dispatchers.Default) {
             Triple(
                 createChevronBitmap(state.accentArgb, density),
@@ -388,6 +419,7 @@ internal fun MapLibreMapRenderer(
                 createTurnNodeBitmap(state.accentArgb, density),
             )
         }
+        puckOverlayView?.setChevronBitmap(chevronBmp, state.accentArgb)
         if (!handles.style.isFullyLoaded) return@LaunchedEffect
         handles.style.addImage(VEHICLE_ICON_ID, chevronBmp)
         handles.style.addImage(DESTINATION_ICON_ID, pinBmp)
@@ -582,8 +614,8 @@ internal fun MapLibreMapRenderer(
                     textureMode(true)
                     // Prevent moving the vehicle puck from triggering map-wide street/POI label collision passes every frame.
                     crossSourceCollisions(false)
-                    // Prefetch adjacent road vector tiles ahead of the car so driving stays smooth.
-                    setPrefetchZoomDelta(2)
+                    // Prefetch 1 adjacent zoom ring ahead of the car without overloading 4 GB head-unit memory/CPU.
+                    setPrefetchZoomDelta(1)
                     camera(
                         CameraPosition.Builder()
                             .target(LatLng(DEFAULT_INITIAL_LAT, DEFAULT_INITIAL_LON))
@@ -592,13 +624,19 @@ internal fun MapLibreMapRenderer(
                             .build(),
                     )
                 }
-                MapView(ctx, options).also { mv ->
-                    mv.layoutParams = ViewGroup.LayoutParams(
+                val container = FrameLayout(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                }
+                val mv = MapView(ctx, options).also { mv ->
+                    mv.layoutParams = FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
                     mv.onCreate(null)
-                    val initialFps = if (state.maxFps >= 60) Int.MAX_VALUE else state.maxFps.coerceIn(1, 59)
+                    val initialFps = if (state.maxFps > 30) Int.MAX_VALUE else state.maxFps.coerceIn(1, 30)
                     mv.setMaximumFps(initialFps)
                     lateinit var firstFrameListener: MapView.OnDidFinishRenderingFrameListener
                     firstFrameListener = MapView.OnDidFinishRenderingFrameListener { _, _, _ ->
@@ -621,8 +659,9 @@ internal fun MapLibreMapRenderer(
                         }
                         map.addOnCameraMoveStartedListener { reason ->
                             if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
-                                // Yield immediately on the touch frame so the VSync loop never fights user gestures.
+                                // Yield immediately on the touch frame and wake the VSync loop to hand off puck rendering.
                                 motionController.onUserGestureImmediate()
+                                motionWakeChannel.trySend(Unit)
                                 latestOnUserGesture()
                             }
                         }
@@ -652,6 +691,17 @@ internal fun MapLibreMapRenderer(
                     }
                     mapView = mv
                 }
+                val overlay = VehiclePuckOverlayView(ctx).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    ensureAccent(state.accentArgb, density)
+                }
+                puckOverlayView = overlay
+                container.addView(mv)
+                container.addView(overlay)
+                container
             }.getOrElse {
                 onFallbackToLite()
                 View(ctx)
@@ -664,7 +714,8 @@ private const val DEFAULT_INITIAL_LAT = 41.0151
 private const val DEFAULT_INITIAL_LON = 28.9795
 private const val DEFAULT_INITIAL_ZOOM = 14.2
 private const val RENDER_WATCHDOG_MS = 12_000L
-private const val ROUTE_TRIM_MIN_INTERVAL_MS = 750L
+private const val ROUTE_TRIM_MIN_INTERVAL_MS = 2_500L
+private const val VEHICLE_GEOJSON_MIN_INTERVAL_MS = 50L
 
 private val EMPTY_COLLECTION: FeatureCollection = FeatureCollection.fromFeatures(emptyList())
 
@@ -718,6 +769,9 @@ private fun loadStyleJson(context: Context, asset: String, tileJsonUrl: String):
 
 private fun lightweightPointSourceOptions(): GeoJsonOptions =
     GeoJsonOptions().withMaxZoom(16).withBuffer(0).withTolerance(0f)
+
+private fun routeLineSourceOptions(): GeoJsonOptions =
+    GeoJsonOptions().withMaxZoom(15).withBuffer(32).withTolerance(0.5f)
 
 internal const val ONEWAY_ARROWS_LAYER_ID = "road-oneway-arrows"
 
@@ -791,7 +845,7 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
 
     // 1. Alternative routes underneath the primary route and underneath all road labels
     if (style.getSource(ALT_ROUTE_SOURCE_ID) == null) {
-        style.addSource(GeoJsonSource(ALT_ROUTE_SOURCE_ID))
+        style.addSource(GeoJsonSource(ALT_ROUTE_SOURCE_ID, routeLineSourceOptions()))
     }
     if (style.getLayer(ALT_ROUTE_CASING_LAYER_ID) == null) {
         addRouteLayer(
@@ -818,7 +872,7 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
 
     // 2. Subtle traveled route trail behind vehicle (underneath labels)
     if (style.getSource(TRAVELED_ROUTE_SOURCE_ID) == null) {
-        style.addSource(GeoJsonSource(TRAVELED_ROUTE_SOURCE_ID))
+        style.addSource(GeoJsonSource(TRAVELED_ROUTE_SOURCE_ID, routeLineSourceOptions()))
     }
     if (style.getLayer(TRAVELED_ROUTE_LAYER_ID) == null) {
         addRouteLayer(
@@ -834,7 +888,7 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
 
     // 3. Glowing remaining route ahead + directional flow arrows (all strictly underneath road & street labels)
     if (style.getSource(ROUTE_SOURCE_ID) == null) {
-        style.addSource(GeoJsonSource(ROUTE_SOURCE_ID))
+        style.addSource(GeoJsonSource(ROUTE_SOURCE_ID, routeLineSourceOptions()))
     }
     if (style.getLayer(ROUTE_GLOW_LAYER_ID) == null) {
         addRouteLayer(
@@ -965,7 +1019,19 @@ private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float):
     }
 }
 
-private fun applyVehiclePuckFrame(handles: StyleOverlayHandles, frame: DrivingMotionFrame) {
+private fun hideGeoJsonVehiclePuck(handles: StyleOverlayHandles) {
+    if (!handles.style.isFullyLoaded) return
+    if (handles.lastVehicleVisible != false) {
+        handles.vehicleLayer?.setProperties(PropertyFactory.visibility(Property.NONE))
+        handles.lastVehicleVisible = false
+    }
+}
+
+private fun applyVehiclePuckFrame(
+    handles: StyleOverlayHandles,
+    frame: DrivingMotionFrame,
+    forceImmediate: Boolean = false,
+) {
     if (!handles.style.isFullyLoaded) return
     val source = handles.vehicleSource ?: return
     val layer = handles.vehicleLayer
@@ -976,7 +1042,11 @@ private fun applyVehiclePuckFrame(handles: StyleOverlayHandles, frame: DrivingMo
             handles.lastVehicleVisible = false
         }
     } else {
-        source.setGeoJson(Point.fromLngLat(frame.puckLon, frame.puckLat))
+        val nowMs = SystemClock.uptimeMillis()
+        if (forceImmediate || nowMs - handles.lastGeoJsonPuckUpdateMs >= VEHICLE_GEOJSON_MIN_INTERVAL_MS) {
+            source.setGeoJson(Point.fromLngLat(frame.puckLon, frame.puckLat))
+            handles.lastGeoJsonPuckUpdateMs = nowMs
+        }
         val headingChanged = handles.lastVehicleHeadingDeg.isNaN() ||
             kotlin.math.abs(com.driveos.core.map.geo.AngleMath.shortestDelta(handles.lastVehicleHeadingDeg, frame.puckHeadingDeg)) > 0.12f
         if (handles.lastVehicleVisible != true) {
@@ -993,16 +1063,15 @@ private fun applyVehiclePuckFrame(handles: StyleOverlayHandles, frame: DrivingMo
     }
 }
 
-private fun applyFollowCameraFrame(
-    map: MapLibreMap,
+private fun resolveEffectiveAnchorY(
     mapView: MapView,
     frame: DrivingMotionFrame,
     preset: CameraViewPreset,
-) {
+): Float {
     val w = mapView.width
     val h = mapView.height
     // In 3D cockpit driving on landscape head units, place the vehicle lower on screen so ~73% ahead shows forks & exits.
-    val effectiveAnchorY = if (w > h && frame.camTilt >= 30.0) {
+    return if (w > h && frame.camTilt >= 30.0) {
         when (preset) {
             CameraViewPreset.CLOSE_3D -> frame.anchorYFraction.coerceAtLeast(0.73f)
             CameraViewPreset.BALANCED_3D -> frame.anchorYFraction.coerceAtLeast(0.69f)
@@ -1011,6 +1080,111 @@ private fun applyFollowCameraFrame(
     } else {
         frame.anchorYFraction
     }
+}
+
+private fun updateLockedPuckOverlay(
+    overlay: VehiclePuckOverlayView,
+    map: MapLibreMap,
+    mapView: MapView,
+    frame: DrivingMotionFrame,
+    preset: CameraViewPreset,
+) {
+    val w = mapView.width
+    val h = mapView.height
+    if (w <= 0 || h <= 0) return
+    val effectiveAnchorY = resolveEffectiveAnchorY(mapView, frame, preset)
+    val projected = runCatching {
+        map.projection.toScreenLocation(LatLng(frame.puckLat, frame.puckLon))
+    }.getOrNull()
+    val px = if (projected != null && projected.x.isFinite() && projected.x in -w * 0.25f..w * 1.25f) {
+        projected.x
+    } else {
+        w * frame.anchorXFraction
+    }
+    val py = if (projected != null && projected.y.isFinite() && projected.y in -h * 0.25f..h * 1.25f) {
+        projected.y
+    } else {
+        h * effectiveAnchorY
+    }
+    val relHeadingDeg = com.driveos.core.map.geo.AngleMath.shortestDelta(
+        frame.camBearingDeg.toFloat(),
+        frame.puckHeadingDeg,
+    )
+    overlay.updatePose(px, py, relHeadingDeg)
+}
+
+/**
+ * Zero-latency hardware-accelerated overlay view that draws the vehicle chevron during locked 3D/2D follow.
+ * Eliminates 60 Hz MapLibre `GeoJsonSource.setGeoJson()` worker-thread contention and async tile stutter on
+ * embedded Android head units while passing all touch gestures straight through to the underlying [MapView].
+ */
+private class VehiclePuckOverlayView(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private var chevronBitmap: Bitmap? = null
+    private var bitmapAccentArgb: Int? = null
+    private var shown = false
+    private var screenX = 0f
+    private var screenY = 0f
+    private var rotationDeg = 0f
+
+    init {
+        isClickable = false
+        isFocusable = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun ensureAccent(accentArgb: Int, density: Float) {
+        if (chevronBitmap != null && bitmapAccentArgb == accentArgb) return
+        chevronBitmap = createChevronBitmap(accentArgb, density)
+        bitmapAccentArgb = accentArgb
+        if (shown) invalidate()
+    }
+
+    fun setChevronBitmap(bitmap: Bitmap, accentArgb: Int) {
+        chevronBitmap = bitmap
+        bitmapAccentArgb = accentArgb
+        if (shown) invalidate()
+    }
+
+    fun updatePose(x: Float, y: Float, rotDeg: Float) {
+        val changed = !shown ||
+            kotlin.math.abs(x - screenX) > 0.2f ||
+            kotlin.math.abs(y - screenY) > 0.2f ||
+            kotlin.math.abs(rotDeg - rotationDeg) > 0.12f
+        if (!changed) return
+        shown = true
+        screenX = x
+        screenY = y
+        rotationDeg = rotDeg
+        invalidate()
+    }
+
+    fun hide() {
+        if (!shown) return
+        shown = false
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (!shown) return
+        val bmp = chevronBitmap ?: return
+        canvas.save()
+        canvas.translate(screenX, screenY)
+        canvas.rotate(rotationDeg)
+        canvas.drawBitmap(bmp, -bmp.width * 0.5f, -bmp.height * 0.5f, paint)
+        canvas.restore()
+    }
+}
+
+private fun applyFollowCameraFrame(
+    map: MapLibreMap,
+    mapView: MapView,
+    frame: DrivingMotionFrame,
+    preset: CameraViewPreset,
+) {
+    val w = mapView.width
+    val h = mapView.height
+    val effectiveAnchorY = resolveEffectiveAnchorY(mapView, frame, preset)
     val leftPad = if (w > 0) (w * (frame.anchorXFraction - 0.5f) * 2f).coerceAtLeast(0f).toDouble() else 0.0
     val rightPad = if (w > 0) (w * (0.5f - frame.anchorXFraction) * 2f).coerceAtLeast(0f).toDouble() else 0.0
     val topPad = if (h > 0) (h * (effectiveAnchorY - 0.5f) * 2f).coerceAtLeast(0f).toDouble() else 0.0

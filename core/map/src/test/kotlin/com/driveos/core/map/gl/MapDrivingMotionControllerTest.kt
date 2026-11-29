@@ -163,4 +163,179 @@ class MapDrivingMotionControllerTest {
         assertThat(afterP2.puckLat).isAtLeast(prevLat)
         assertThat(afterP2.puckLat).isLessThan(p2.lat)
     }
+
+    @Test
+    fun `active route 1 Hz car GPS at 72 kph glides continuously around curves with zero freezes or 20m jumps`() {
+        val controller = MapDrivingMotionController()
+        // L-shaped curved route: 100 m north, smooth bend, then 100 m east (~200 m total).
+        val route = listOf(
+            GeoPoint(41.00000, 29.00000),
+            GeoPoint(41.00045, 29.00000), // ~50 m N
+            GeoPoint(41.00080, 29.00000), // ~89 m N
+            GeoPoint(41.00090, 29.00012), // ~103 m NE curve
+            GeoPoint(41.00095, 29.00035), // ~123 m E
+            GeoPoint(41.00095, 29.00125), // ~199 m E
+        )
+        val tracker = com.driveos.core.map.nav.RouteProgressTracker(
+            com.driveos.core.model.Route(
+                distanceMeters = 200.0,
+                durationSec = 10.0,
+                geometry = route,
+                maneuvers = emptyList(),
+            ),
+        )
+
+        // Real car GPS ticks (~20 m apart, jittery intervals, plus a slowdown where prediction leads slightly).
+        val fixes = listOf(
+            Triple(0L, 0.0, 72f),
+            Triple(1_000_000_000L, 20.0, 72f),
+            Triple(2_000_000_000L, 40.0, 72f),
+            Triple(3_250_000_000L, 65.0, 72f), // 1.25 s late fix
+            Triple(4_200_000_000L, 80.0, 54f), // car slowed down slightly -> prediction leads by ~4 m!
+            Triple(5_200_000_000L, 96.0, 54f), // entering bend
+            Triple(6_250_000_000L, 114.0, 54f), // rounding bend east
+            Triple(7_250_000_000L, 130.0, 58f),
+        )
+
+        val baseNanos = 50_000_000_000L
+        var simTimeNanos = baseNanos
+        val (p0, b0) = tracker.sampleAtDistance(0.0)
+        controller.updateInputs(
+            location = p0,
+            headingDeg = b0,
+            speedKph = 72f,
+            distanceToNextManeuverMeters = 90.0,
+            hasRoute = true,
+            cameraMode = MapCameraMode.FOLLOW_3D,
+            anchorXFraction = 0.57f,
+            anchorYFraction = 0.64f,
+            nowNanos = simTimeNanos,
+            routeGeometry = route,
+            routeTraveledMeters = 0.0,
+            isOffRoute = false,
+        )
+        var lastFrame = controller.step(0.0)
+        assertThat(lastFrame.isCameraLockedToPuck).isTrue()
+
+        val dtSec = 1.0 / 60.0
+        val dtNanos = 16_666_667L
+        var maxSingleFrameJumpM = 0.0
+        var frozenFramesAfterStart = 0
+        var checkedFrames = 0
+
+        for (fixIdx in 1 until fixes.size) {
+            val (offsetNanos, traveledM, speedKph) = fixes[fixIdx]
+            val targetTimeNanos = baseNanos + offsetNanos
+            // Step 60 Hz frames until this fix arrives (including unrelated Compose recompositions with identical fix!)
+            var subFrame = 0
+            while (simTimeNanos < targetTimeNanos) {
+                simTimeNanos += dtNanos
+                subFrame++
+                if (subFrame % 10 == 0 && fixIdx > 1) {
+                    // Simulate unrelated UI recomposition (clock/speed/media) carrying the previous GPS fix!
+                    val (prevPt, prevBrg) = tracker.sampleAtDistance(fixes[fixIdx - 1].second)
+                    controller.updateInputs(
+                        location = prevPt,
+                        headingDeg = prevBrg,
+                        speedKph = fixes[fixIdx - 1].third,
+                        distanceToNextManeuverMeters = 90.0,
+                        hasRoute = true,
+                        cameraMode = MapCameraMode.FOLLOW_3D,
+                        anchorXFraction = 0.57f,
+                        anchorYFraction = 0.64f,
+                        nowNanos = simTimeNanos,
+                        routeGeometry = route,
+                        routeTraveledMeters = fixes[fixIdx - 1].second,
+                        isOffRoute = false,
+                    )
+                }
+                val frame = controller.step(dtSec)
+                if (fixIdx >= 2) {
+                    val stepM = com.driveos.core.map.geo.GeoMath.haversineMeters(
+                        GeoPoint(lastFrame.puckLat, lastFrame.puckLon),
+                        GeoPoint(frame.puckLat, frame.puckLon),
+                    )
+                    if (stepM > maxSingleFrameJumpM) maxSingleFrameJumpM = stepM
+                    if (stepM < 0.04) frozenFramesAfterStart++
+                    checkedFrames++
+                    assertThat(frame.isCameraLockedToPuck).isTrue()
+                    assertThat(frame.needsMoreFrames).isTrue()
+                }
+                lastFrame = frame
+            }
+
+            // Deliver next 1 Hz GPS fix
+            val (pt, brg) = tracker.sampleAtDistance(traveledM)
+            controller.updateInputs(
+                location = pt,
+                headingDeg = brg,
+                speedKph = speedKph,
+                distanceToNextManeuverMeters = (90.0 - traveledM).coerceAtLeast(0.0),
+                hasRoute = true,
+                cameraMode = MapCameraMode.FOLLOW_3D,
+                anchorXFraction = 0.57f,
+                anchorYFraction = 0.64f,
+                nowNanos = simTimeNanos,
+                routeGeometry = route,
+                routeTraveledMeters = traveledM,
+                isOffRoute = false,
+            )
+            // Also inject a rogue 90 ms burst duplicate fix on fixIdx == 3 -> must NOT poison cadence!
+            if (fixIdx == 3) {
+                controller.updateInputs(
+                    location = pt,
+                    headingDeg = brg,
+                    speedKph = speedKph,
+                    distanceToNextManeuverMeters = 25.0,
+                    hasRoute = true,
+                    cameraMode = MapCameraMode.FOLLOW_3D,
+                    anchorXFraction = 0.57f,
+                    anchorYFraction = 0.64f,
+                    nowNanos = simTimeNanos + 90_000_000L,
+                    routeGeometry = route,
+                    routeTraveledMeters = traveledM,
+                    isOffRoute = false,
+                )
+            }
+        }
+
+        // Every single 60 Hz frame across 6+ seconds of real 1 Hz GPS moved smoothly (< 0.8 m/frame, 0 freezes!)
+        assertThat(checkedFrames).isGreaterThan(300)
+        assertThat(maxSingleFrameJumpM).isLessThan(0.80)
+        assertThat(frozenFramesAfterStart).isEqualTo(0)
+        // Vehicle smoothly rounded the 90-degree curve heading east (~90 deg)
+        assertThat(lastFrame.puckHeadingDeg).isWithin(25f).of(90f)
+    }
+
+    @Test
+    fun `free-drive slight dead-reckoning lead eases smoothly forward without 1-second freeze or backward snap`() {
+        val controller = MapDrivingMotionController()
+        val t0 = 20_000_000_000L
+        val p0 = GeoPoint(41.00000, 29.00000)
+        val p1 = GeoPoint(41.00018, 29.00000) // ~20 m north (72 km/h)
+        // Suppose car slowed slightly so p2 arrives at 41.00021 while dead-reckoning led to ~41.00023
+        val p2 = GeoPoint(41.00021, 29.00000)
+
+        controller.updateInputs(p0, 0f, 72f, null, false, MapCameraMode.FOLLOW_3D, 0.5f, 0.66f, t0)
+        controller.step(0.0)
+        controller.updateInputs(p1, 0f, 72f, null, false, MapCameraMode.FOLLOW_3D, 0.5f, 0.66f, t0 + 1_000_000_000L)
+
+        // Advance 1.30 s -> finishes 1.05 s segment + 0.25 s dead-reckoning (~4.8 m past p1 -> ~41.000223)
+        var lastLat = p0.lat
+        repeat(78) {
+            val f = controller.step(1.0 / 60.0)
+            assertThat(f.puckLat).isGreaterThan(lastLat)
+            lastLat = f.puckLat
+        }
+        assertThat(lastLat).isGreaterThan(p2.lat)
+
+        // Now p2 arrives slightly behind dead-reckoned position -> MUST keep moving forward smoothly, NEVER freeze!
+        controller.updateInputs(p2, 0f, 54f, null, false, MapCameraMode.FOLLOW_3D, 0.5f, 0.66f, t0 + 2_300_000_000L)
+        repeat(30) {
+            val f = controller.step(1.0 / 60.0)
+            assertThat(f.puckLat).isGreaterThan(lastLat)
+            assertThat(f.needsMoreFrames).isTrue()
+            lastLat = f.puckLat
+        }
+    }
 }
