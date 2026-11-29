@@ -719,13 +719,45 @@ private fun loadStyleJson(context: Context, asset: String, tileJsonUrl: String):
 private fun lightweightPointSourceOptions(): GeoJsonOptions =
     GeoJsonOptions().withMaxZoom(16).withBuffer(0).withTolerance(0f)
 
-/** Finds the lowest label/symbol layer in the loaded map style so route lines render underneath all road & place names. */
+internal const val ONEWAY_ARROWS_LAYER_ID = "road-oneway-arrows"
+
+internal val PREFERRED_ROUTE_LABEL_ANCHORS: List<String> = listOf(
+    "water-label-sea",
+    "water-label-point",
+    "water-label",
+    "water-label-line",
+    "waterway-label",
+    "housenumber-label",
+    "road-label-major",
+    "road-label-minor",
+    "highway-shield",
+    "highway-shield-motorway",
+)
+
+internal val STANDARD_DETAIL_LAYER_IDS: List<String> = listOf(
+    "poi-major",
+    "poi-dam-ferry",
+    "mountain-peak-label",
+    "aerodrome-label",
+    "housenumber-label",
+    ONEWAY_ARROWS_LAYER_ID,
+    "road-label-minor",
+    "waterway-label",
+    "ferry-label",
+    "building-2d",
+    "landuse-residential",
+    "landuse-commercial",
+    "landuse-campus",
+    "landuse-sport",
+    "park-outline",
+)
+
+/** Finds the lowest label/symbol layer in the loaded map style so route lines render underneath all water, road & place names. */
 private fun findFirstLabelLayerId(style: Style): String? {
-    val preferred = listOf("water-label", "highway-shield", "road-label-major", "road-label-minor")
-    for (id in preferred) {
+    for (id in PREFERRED_ROUTE_LABEL_ANCHORS) {
         if (style.getLayer(id) != null) return id
     }
-    return style.layers.firstOrNull { it is SymbolLayer }?.id
+    return style.layers.firstOrNull { it is SymbolLayer && it.id != ONEWAY_ARROWS_LAYER_ID }?.id
 }
 
 private fun applyMapDetailVisibility(
@@ -741,13 +773,10 @@ private fun applyMapDetailVisibility(
     }
     val notMinimal = detailLevel != MapDetailLevel.MINIMAL
     setVisible("poi-detail", detailLevel == MapDetailLevel.DETAILED)
-    setVisible("poi-major", notMinimal)
-    setVisible("aerodrome-label", notMinimal)
-    setVisible("road-label-minor", notMinimal)
+    for (layerId in STANDARD_DETAIL_LAYER_IDS) {
+        setVisible(layerId, notMinimal)
+    }
     setVisible("building-3d", show3dBuildings && notMinimal)
-    setVisible("building-2d", notMinimal)
-    setVisible("landuse-residential", notMinimal)
-    setVisible("landuse-commercial", notMinimal)
 }
 
 private fun installOverlayLayers(style: Style, accentArgb: Int, density: Float): StyleOverlayHandles {
