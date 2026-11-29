@@ -28,6 +28,8 @@ data class VehicleServiceConfig(
     /** Default Wi-Fi ELM327 address. */
     val obdWifiHost: String = DEFAULT_OBD_WIFI_HOST,
     val obdWifiPort: Int = DEFAULT_OBD_WIFI_PORT,
+    /** Optional OpenAI-compatible AI LLM endpoint (Gemini, Groq, OpenAI, OpenRouter, Ollama). */
+    val aiAssistant: com.driveos.core.model.AiAssistantConfig = com.driveos.core.model.AiAssistantConfig(),
 ) {
     companion object {
         const val DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter"
@@ -59,20 +61,36 @@ class VehicleServiceSettings @Inject constructor(
 
     fun update(transform: (VehicleServiceConfig) -> VehicleServiceConfig) {
         val next = transform(_config.value)
+        val cleanAi = next.aiAssistant.copy(
+            apiUrl = next.aiAssistant.apiUrl.trim().trimEnd('/'),
+            apiKey = next.aiAssistant.apiKey.trim(),
+            model = next.aiAssistant.model.trim().ifBlank { com.driveos.core.model.AiAssistantConfig.DEFAULT_MODEL },
+        )
+        val normalized = next.copy(aiAssistant = cleanAi)
         prefs.edit()
-            .putString(KEY_OVERPASS, next.overpassUrl)
-            .putString(KEY_OPEN_METEO, next.openMeteoUrl)
-            .putBoolean(KEY_SPEED_LIMIT, next.speedLimitLookupEnabled)
-            .putBoolean(KEY_WEATHER, next.weatherLookupEnabled)
-            .putString(KEY_OBD_HOST, next.obdWifiHost)
-            .putInt(KEY_OBD_PORT, next.obdWifiPort)
+            .putString(KEY_OVERPASS, normalized.overpassUrl)
+            .putString(KEY_OPEN_METEO, normalized.openMeteoUrl)
+            .putBoolean(KEY_SPEED_LIMIT, normalized.speedLimitLookupEnabled)
+            .putBoolean(KEY_WEATHER, normalized.weatherLookupEnabled)
+            .putString(KEY_OBD_HOST, normalized.obdWifiHost)
+            .putInt(KEY_OBD_PORT, normalized.obdWifiPort)
+            .putBoolean(KEY_AI_ENABLED, cleanAi.enabled)
+            .putString(KEY_AI_URL, cleanAi.apiUrl)
+            .putString(KEY_AI_KEY, cleanAi.apiKey)
+            .putString(KEY_AI_MODEL, cleanAi.model)
             .apply()
-        _config.value = next
+        _config.value = normalized
     }
 
     private fun read(): VehicleServiceConfig {
         val p = runCatching { prefs }.getOrNull() ?: return VehicleServiceConfig()
         val d = VehicleServiceConfig()
+        val ai = com.driveos.core.model.AiAssistantConfig(
+            enabled = p.getBoolean(KEY_AI_ENABLED, d.aiAssistant.enabled),
+            apiUrl = p.getString(KEY_AI_URL, null) ?: d.aiAssistant.apiUrl,
+            apiKey = p.getString(KEY_AI_KEY, null) ?: d.aiAssistant.apiKey,
+            model = p.getString(KEY_AI_MODEL, null)?.takeIf { it.isNotBlank() } ?: d.aiAssistant.model,
+        )
         return VehicleServiceConfig(
             overpassUrl = p.getString(KEY_OVERPASS, null) ?: d.overpassUrl,
             openMeteoUrl = p.getString(KEY_OPEN_METEO, null) ?: d.openMeteoUrl,
@@ -80,6 +98,7 @@ class VehicleServiceSettings @Inject constructor(
             weatherLookupEnabled = p.getBoolean(KEY_WEATHER, d.weatherLookupEnabled),
             obdWifiHost = p.getString(KEY_OBD_HOST, null) ?: d.obdWifiHost,
             obdWifiPort = p.getInt(KEY_OBD_PORT, d.obdWifiPort),
+            aiAssistant = ai,
         )
     }
 
@@ -93,5 +112,9 @@ class VehicleServiceSettings @Inject constructor(
         const val KEY_WEATHER = "weather_lookup"
         const val KEY_OBD_HOST = "obd_wifi_host"
         const val KEY_OBD_PORT = "obd_wifi_port"
+        const val KEY_AI_ENABLED = "ai_enabled"
+        const val KEY_AI_URL = "ai_api_url"
+        const val KEY_AI_KEY = "ai_api_key"
+        const val KEY_AI_MODEL = "ai_model"
     }
 }

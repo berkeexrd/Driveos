@@ -107,6 +107,25 @@ class MediaRepositoryImpl @Inject constructor(
         appScope.launch(mainDispatcher) {
             bridge.connected.collect { refreshAccess() }
         }
+        // When Spotify/YouTube Music updates its media notification cover art shortly after a track change,
+        // refresh tracked sessions that lacked embedded MediaMetadata artwork so the UI fetches the cover immediately.
+        appScope.launch(mainDispatcher) {
+            bridge.mediaArtworkRevision.collect { rev ->
+                if (rev <= 0L || !registered) return@collect
+                var changed = false
+                for (t in tracked.values) {
+                    val snap = t.metadata ?: continue
+                    if (snap.artworkToken == null && bridge.findMediaNotification(t.packageName) != null) {
+                        val updatedKey = MediaStateMapper.artworkKey(t.packageName, snap, notifRevision = rev)
+                        if (updatedKey != t.artworkKey) {
+                            t.artworkKey = updatedKey
+                            changed = true
+                        }
+                    }
+                }
+                if (changed) recompute()
+            }
+        }
     }
 
     override fun refreshAccess() {
@@ -135,26 +154,76 @@ class MediaRepositoryImpl @Inject constructor(
         }
     }
 
+    internal data class ArtworkLookup(
+        val packageName: String,
+        val title: String?,
+        val artist: String?,
+        val album: String?,
+        val metadata: MediaMetadata?,
+    )
+
     /**
-     * Current [MediaMetadata] of the session whose artwork key equals [artworkKey], fetched fresh over binder for
-     * [com.driveos.core.media.artwork.MediaArtworkProviderImpl] (callers must not retain it). Null when the key is stale.
+     * Resolves the current session metadata & track identifiers for [artworkKey] on the main thread.
+     * Falls back to matching package + title/artist on the active session so re-parcelled HARDWARE bitmaps or
+     * notification-revision bumps never drop a valid cover lookup.
      */
-    internal suspend fun metadataForArtwork(artworkKey: String): MediaMetadata? = withContext(mainDispatcher) {
+    internal suspend fun lookupForArtwork(artworkKey: String): ArtworkLookup? = withContext(mainDispatcher) {
         try {
-            val controllers = if (registered) {
-                tracked.values.filter { it.artworkKey == artworkKey }.map { it.controller }
+            val parts = artworkKey.split("|")
+            val keyPkg = parts.getOrNull(0)?.takeIf { it.isNotBlank() }
+            val keyTitle = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
+            val keyArtist = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
+            val keyAlbum = parts.getOrNull(3)?.takeIf { it.isNotBlank() }
+
+            val matchedTracked = if (registered) {
+                tracked.values.firstOrNull { it.artworkKey == artworkKey }
+                    ?: selected?.takeIf { keyPkg == null || it.packageName == keyPkg }
+                    ?: tracked.values.firstOrNull { keyPkg != null && it.packageName == keyPkg }
             } else {
-                activeSessionsOrNull().orEmpty()
+                null
             }
-            controllers.firstNotNullOfOrNull { c ->
-                val metadata = c.metadata ?: return@firstNotNullOfOrNull null
-                val key = MediaStateMapper.artworkKey(c.packageName, SessionSnapshots.metadata(metadata))
-                metadata.takeIf { key == artworkKey }
+            if (matchedTracked != null) {
+                val liveMeta = runCatching { matchedTracked.controller.metadata }.getOrNull()
+                val snap = matchedTracked.metadata
+                return@withContext ArtworkLookup(
+                    packageName = matchedTracked.packageName,
+                    title = snap?.title ?: snap?.displayTitle ?: keyTitle,
+                    artist = snap?.artist ?: snap?.albumArtist ?: snap?.displaySubtitle ?: keyArtist,
+                    album = snap?.album ?: keyAlbum,
+                    metadata = liveMeta,
+                )
+            }
+
+            val controllers = activeSessionsOrNull().orEmpty()
+            val chosen = controllers.firstOrNull { c ->
+                val m = c.metadata ?: return@firstOrNull false
+                MediaStateMapper.artworkKey(c.packageName, SessionSnapshots.metadata(m)) == artworkKey
+            } ?: controllers.firstOrNull { keyPkg != null && it.packageName == keyPkg }
+
+            if (chosen != null) {
+                val m = runCatching { chosen.metadata }.getOrNull()
+                val snap = SessionSnapshots.metadata(m)
+                return@withContext ArtworkLookup(
+                    packageName = chosen.packageName,
+                    title = snap?.title ?: snap?.displayTitle ?: keyTitle,
+                    artist = snap?.artist ?: snap?.albumArtist ?: snap?.displaySubtitle ?: keyArtist,
+                    album = snap?.album ?: keyAlbum,
+                    metadata = m,
+                )
+            }
+
+            if (keyPkg != null && (keyTitle != null || keyArtist != null)) {
+                ArtworkLookup(keyPkg, keyTitle, keyArtist, keyAlbum, metadata = null)
+            } else {
+                null
             }
         } catch (e: RuntimeException) {
             null
         }
     }
+
+    internal suspend fun metadataForArtwork(artworkKey: String): MediaMetadata? =
+        lookupForArtwork(artworkKey)?.metadata
 
     // ---------------------------------------------------------------------------------------------------------------
 
@@ -372,7 +441,11 @@ class MediaRepositoryImpl @Inject constructor(
         private fun updateMetadata(m: MediaMetadata?) {
             val snapshot = SessionSnapshots.metadata(m)
             metadata = snapshot
-            artworkKey = MediaStateMapper.artworkKey(packageName, snapshot)
+            artworkKey = MediaStateMapper.artworkKey(
+                packageName = packageName,
+                metadata = snapshot,
+                notifRevision = bridge.mediaArtworkRevision.value,
+            )
         }
     }
 

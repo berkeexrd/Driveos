@@ -10,8 +10,10 @@ import com.driveos.core.map.MapCameraCommand
 import com.driveos.core.map.MapCameraMode
 import com.driveos.core.map.settings.MapEndpoints
 import com.driveos.core.map.settings.MapServiceSettings
+import com.driveos.core.map.settings.MapStylePreset
 import com.driveos.core.map.settings.VoiceGuidanceMode
 import com.driveos.core.map.voice.NavVoiceController
+import com.driveos.core.model.AiAssistantConfig
 import com.driveos.core.model.AmbientRepository
 import com.driveos.core.model.CameraFeedConfig
 import com.driveos.core.model.CameraFeedState
@@ -50,6 +52,7 @@ import com.driveos.core.model.VehicleInputAction
 import com.driveos.core.model.VehicleInputDispatcher
 import com.driveos.core.model.VehicleRepository
 import com.driveos.core.model.VoiceAssistant
+import com.driveos.core.model.VoiceUiAction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Locale
 import java.util.UUID
@@ -62,6 +65,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
@@ -208,9 +212,17 @@ class DashboardViewModel @Inject constructor(
         ::Pair,
     )
 
+    private val voiceBundle = combine(
+        voiceAssistant.state,
+        voiceAssistant.partialTranscript,
+        voiceAssistant.audioLevel,
+        voiceAssistant.aiConfig,
+        ::VoiceBundle,
+    )
+
     private val systemBundle = combine(
         combine(performanceMonitor.thermal, performanceMonitor.policy, ambientRepository.state, ::Triple),
-        combine(drivingStateRepository.drivingState, drivingStateRepository.uxRestrictions, voiceAssistant.state, ::Triple),
+        combine(drivingStateRepository.drivingState, drivingStateRepository.uxRestrictions, voiceBundle, ::Triple),
         clockTicks,
         overlayState,
         phase2HardwareBundle,
@@ -267,7 +279,10 @@ class DashboardViewModel @Inject constructor(
             ambient = sys.ambient,
             drivingState = sys.drivingState,
             uxRestrictions = sys.uxRestrictions,
-            voiceState = sys.voiceState,
+            voiceState = sys.voice.state,
+            voicePartialTranscript = sys.voice.partialTranscript,
+            voiceAudioLevel = sys.voice.audioLevel,
+            aiAssistantConfig = sys.voice.aiConfig,
             nowEpochMs = sys.nowEpochMs,
             elapsedRealtimeMs = sys.elapsedRealtimeMs,
             overlay = sys.overlay,
@@ -288,10 +303,58 @@ class DashboardViewModel @Inject constructor(
         refreshInstalledNavApps()
         observeMediaArtwork()
         observeVehicleInputActions()
+        observeVoiceUiActions()
         observeReverseCameraTrigger()
         observeMapSettings()
         observeNavigationLifecycle()
         observeSearchLockSetting()
+    }
+
+    private fun observeVoiceUiActions() {
+        viewModelScope.launch {
+            voiceAssistant.uiActions.collect { action ->
+                when (action) {
+                    is VoiceUiAction.OpenDock -> {
+                        val dest = action.destination
+                        if (dest == null) {
+                            onEvent(DashboardEvent.CloseOverlay)
+                        } else {
+                            overlayState.update {
+                                it.copy(
+                                    activeDockOverlay = dest,
+                                    isCustomizingLayout = false,
+                                    activeProjectionMode = null,
+                                )
+                            }
+                        }
+                    }
+                    is VoiceUiAction.SetDayNight -> {
+                        settingsRepository.updateTheme { it.copy(dayNightMode = action.mode) }
+                        if (overlayState.value.mapStyle == MapStylePreset.BRIGHT ||
+                            overlayState.value.mapStyle == MapStylePreset.DARK
+                        ) {
+                            mapServiceSettings.update { it.copy(mapStyle = MapStylePreset.AUTO) }
+                            overlayState.update { it.copy(mapStyle = MapStylePreset.AUTO) }
+                        }
+                    }
+                    is VoiceUiAction.SetMapStyle -> {
+                        val preset = runCatching { MapStylePreset.valueOf(action.styleName) }
+                            .getOrDefault(MapStylePreset.AUTO)
+                        onEvent(DashboardEvent.SetMapStyle(preset))
+                    }
+                    VoiceUiAction.MapZoomIn -> onEvent(DashboardEvent.MapZoomIn)
+                    VoiceUiAction.MapZoomOut -> onEvent(DashboardEvent.MapZoomOut)
+                    VoiceUiAction.MapRecenter -> onEvent(DashboardEvent.MapRecenter)
+                    VoiceUiAction.MapToggleOverview -> onEvent(DashboardEvent.MapToggleOverview)
+                    VoiceUiAction.MapToggle3D -> onEvent(DashboardEvent.MapToggle3D)
+                    is VoiceUiAction.SetShow3dBuildings -> onEvent(DashboardEvent.SetShow3dBuildings(action.show))
+                    is VoiceUiAction.SetNavVoiceMuted -> {
+                        val mode = if (action.muted) VoiceGuidanceMode.MUTED else VoiceGuidanceMode.AI_NEURAL
+                        onEvent(DashboardEvent.SetVoiceMode(mode))
+                    }
+                }
+            }
+        }
     }
 
     private fun observeSearchLockSetting() {
@@ -352,13 +415,14 @@ class DashboardViewModel @Inject constructor(
             mediaRepository.state
                 .map { it.track?.artworkKey }
                 .distinctUntilChanged()
-                .collect { key ->
-                    artworkFlow.value = if (key == null) {
-                        null
+                .collectLatest { key ->
+                    if (key == null) {
+                        artworkFlow.value = null
                     } else {
-                        runCatching {
+                        val loaded = runCatching {
                             mediaArtworkProvider.artwork(key, maxSizePx = ARTWORK_MAX_PX)?.asImageBitmap()
                         }.getOrNull()
+                        artworkFlow.value = loaded
                     }
                 }
         }
@@ -469,6 +533,14 @@ class DashboardViewModel @Inject constructor(
                 }
             }
             DashboardEvent.StopVoiceListening -> voiceAssistant.stopListening()
+            is DashboardEvent.UpdateAiAssistantConfig -> {
+                voiceAssistant.updateAiConfig(event.config)
+                showBanner(R.string.banner_ai_assistant_saved)
+            }
+            DashboardEvent.ClearAiConversation -> {
+                voiceAssistant.clearConversation()
+                showBanner(R.string.banner_ai_history_cleared)
+            }
             DashboardEvent.DismissBanner -> overlayState.update { it.copy(bannerMessage = null) }
 
             DashboardEvent.OpenSearch -> overlayState.update {
@@ -1126,13 +1198,20 @@ private data class SettingsBundle(
     val profileSettings: ProfileSettingsBundle,
 )
 
+private data class VoiceBundle(
+    val state: com.driveos.core.model.VoiceAssistantState,
+    val partialTranscript: String,
+    val audioLevel: Float,
+    val aiConfig: AiAssistantConfig,
+)
+
 private data class SystemBundle(
     val thermal: com.driveos.core.model.ThermalSnapshot,
     val policy: com.driveos.core.model.PerformancePolicy,
     val ambient: com.driveos.core.model.AmbientState,
     val drivingState: com.driveos.core.model.DrivingState,
     val uxRestrictions: com.driveos.core.model.UxRestrictions,
-    val voiceState: com.driveos.core.model.VoiceAssistantState,
+    val voice: VoiceBundle,
     val nowEpochMs: Long,
     val elapsedRealtimeMs: Long,
     val overlay: DashboardOverlayState,

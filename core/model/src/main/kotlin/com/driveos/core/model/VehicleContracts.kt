@@ -145,19 +145,83 @@ interface VehicleInputDispatcher {
     fun dispatch(action: VehicleInputAction): Boolean
 }
 
-/** Structured driving intent recognized by the on-device voice command grammar (EN + TR). */
+/** Volume adjustment direction requested via voice. */
+enum class VolumeAction { UP, DOWN, MUTE, UNMUTE, SET }
+
+/** Map camera/display action requested via voice. */
+enum class VoiceMapAction { ZOOM_IN, ZOOM_OUT, RECENTER, OVERVIEW, TOGGLE_3D, SHOW_BUILDINGS, HIDE_BUILDINGS }
+
+/** Structured driving & assistant intent recognized by the DriveOS voice/AI engine (EN + TR). */
 sealed interface VoiceCommand {
     data object NavigateHome : VoiceCommand
     data object NavigateWork : VoiceCommand
     data class NavigateTo(val query: String) : VoiceCommand
+    data class SearchNearby(val query: String, val displayLabel: String) : VoiceCommand
     data object CancelNavigation : VoiceCommand
+    data object QueryRouteStatus : VoiceCommand
     data class CallContact(val nameQuery: String) : VoiceCommand
+    data class DialNumber(val phoneNumber: String) : VoiceCommand
     data object MediaPlay : VoiceCommand
     data object MediaPause : VoiceCommand
     data object MediaNext : VoiceCommand
     data object MediaPrevious : VoiceCommand
+    data class PlayMusic(val query: String) : VoiceCommand
+    data object QueryNowPlaying : VoiceCommand
+    data class AdjustVolume(val action: VolumeAction, val percent: Int? = null) : VoiceCommand
+    data class OpenApp(val appQuery: String) : VoiceCommand
+    data class OpenPanel(val destination: DockDestination?) : VoiceCommand
+    data class SetThemeMode(val mode: DayNightMode) : VoiceCommand
+    data class SetMapStyle(val styleName: String) : VoiceCommand
+    data class MapControl(val action: VoiceMapAction) : VoiceCommand
+    data class SetNavVoiceMuted(val muted: Boolean) : VoiceCommand
     data object ReadLastMessage : VoiceCommand
+    data object QueryTime : VoiceCommand
+    data object QueryDate : VoiceCommand
+    data class QueryWeather(val cityQuery: String? = null) : VoiceCommand
+    data object QueryVehicleStatus : VoiceCommand
+    data class Calculate(val expression: String) : VoiceCommand
+    data class AiResponse(val prompt: String, val executedAction: VoiceCommand? = null) : VoiceCommand
     data class Unknown(val rawTranscript: String) : VoiceCommand
+}
+
+/** Cockpit UI action emitted by [VoiceAssistant] and executed by the dashboard layer. */
+sealed interface VoiceUiAction {
+    data class OpenDock(val destination: DockDestination?) : VoiceUiAction
+    data class SetDayNight(val mode: DayNightMode) : VoiceUiAction
+    data class SetMapStyle(val styleName: String) : VoiceUiAction
+    data object MapZoomIn : VoiceUiAction
+    data object MapZoomOut : VoiceUiAction
+    data object MapRecenter : VoiceUiAction
+    data object MapToggleOverview : VoiceUiAction
+    data object MapToggle3D : VoiceUiAction
+    data class SetShow3dBuildings(val show: Boolean) : VoiceUiAction
+    data class SetNavVoiceMuted(val muted: Boolean) : VoiceUiAction
+}
+
+/** User-configurable OpenAI-compatible AI LLM endpoint for conversational assistant & agentic tool calling. */
+data class AiAssistantConfig(
+    val enabled: Boolean = true,
+    val apiUrl: String = "",
+    val apiKey: String = "",
+    val model: String = DEFAULT_MODEL,
+) {
+    val hasRemoteLlm: Boolean
+        get() = enabled && apiUrl.isNotBlank() && (apiKey.isNotBlank() || isLocalEndpoint(apiUrl))
+
+    companion object {
+        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        const val GEMINI_OPENAI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        const val GROQ_OPENAI_URL = "https://api.groq.com/openai/v1/chat/completions"
+        const val OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+
+        fun isLocalEndpoint(url: String): Boolean {
+            val lower = url.trim().lowercase()
+            return lower.startsWith("http://127.") ||
+                lower.startsWith("http://localhost") ||
+                lower.startsWith("http://192.168.") ||
+                lower.startsWith("http://10.")
+        }
+    }
 }
 
 /** Result of executing a parsed [VoiceCommand], including the spoken TTS confirmation. */
@@ -167,7 +231,7 @@ data class VoiceCommandOutcome(
     val succeeded: Boolean,
 )
 
-/** Voice assistant state (on-device recognizer + offline command grammar + system fallback). */
+/** Voice assistant state (speech recognizer + natural command engine + AI copilot + TTS). */
 sealed interface VoiceAssistantState {
     data object Idle : VoiceAssistantState
     data object Listening : VoiceAssistantState
@@ -177,19 +241,47 @@ sealed interface VoiceAssistantState {
 }
 
 /**
- * Offline-first driving voice assistant (on-device `SpeechRecognizer` + EN/TR driving command grammar
- * + `TextToSpeech` responses, with system `ACTION_VOICE_COMMAND` fallback and honest [VoiceAssistantState.Unavailable]
- * when no recognizer is present).
+ * Full-featured driving voice & AI assistant (hybrid SpeechRecognizer + rich EN/TR car command engine +
+ * OpenAI/Gemini/Groq compatible agentic LLM + zero-key Wikipedia/Open-Meteo knowledge + Neural TTS).
  */
 interface VoiceAssistant {
     val state: StateFlow<VoiceAssistantState>
 
+    /** Live partial speech recognition transcript while [VoiceAssistantState.Listening]. */
+    val partialTranscript: StateFlow<String>
+        get() = EMPTY_STRING_FLOW
+
+    /** Normalized live microphone RMS amplitude in `0f..1f` while [VoiceAssistantState.Listening]. */
+    val audioLevel: StateFlow<Float>
+        get() = ZERO_FLOAT_FLOW
+
+    /** Cockpit UI actions emitted by voice/AI commands (theme, map style, zoom, dock panels). */
+    val uiActions: SharedFlow<VoiceUiAction>
+        get() = EMPTY_UI_ACTIONS
+
+    /** Current persisted AI LLM configuration (OpenAI/Gemini/Groq/local). */
+    val aiConfig: StateFlow<AiAssistantConfig>
+        get() = DEFAULT_AI_CONFIG_FLOW
+
     /** Starts listening or launches fallback recognizer. @return true if listening/launch succeeded. */
     suspend fun trigger(): Boolean
 
-    /** Parses and executes a recognized transcript offline via the driving command grammar + TTS. */
+    /** Parses and executes a recognized transcript via local commands, live telemetry, or AI copilot + TTS. */
     suspend fun submitTranscript(transcript: String): VoiceCommandOutcome? = null
 
-    /** Cancels active listening and returns to [VoiceAssistantState.Idle]. */
+    /** Persists updated AI LLM endpoint/key/model configuration. */
+    fun updateAiConfig(config: AiAssistantConfig) {}
+
+    /** Clears multi-turn AI conversation history. */
+    fun clearConversation() {}
+
+    /** Cancels active listening and stops active TTS playback. */
     fun stopListening() {}
+
+    private companion object {
+        val EMPTY_STRING_FLOW = kotlinx.coroutines.flow.MutableStateFlow("")
+        val ZERO_FLOAT_FLOW = kotlinx.coroutines.flow.MutableStateFlow(0f)
+        val EMPTY_UI_ACTIONS = kotlinx.coroutines.flow.MutableSharedFlow<VoiceUiAction>()
+        val DEFAULT_AI_CONFIG_FLOW = kotlinx.coroutines.flow.MutableStateFlow(AiAssistantConfig())
+    }
 }

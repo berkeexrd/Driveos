@@ -147,7 +147,12 @@ class AndroidTtsSpeaker @Inject constructor(
 
     private fun speakNowLocked(text: String, languageTag: String) {
         val engine = tts ?: return
-        val locale = Locale.forLanguageTag(languageTag)
+        val normalizedTag = when (languageTag.lowercase(Locale.ROOT)) {
+            "tr" -> "tr-TR"
+            "en" -> "en-US"
+            else -> languageTag
+        }
+        val locale = Locale.forLanguageTag(normalizedTag)
         val bestVoice = selectBestNeuralVoice(engine, locale)
         if (bestVoice != null) {
             runCatching { engine.voice = bestVoice }

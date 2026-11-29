@@ -466,4 +466,27 @@
     <string name="voice_detail_minimal">Brief</string>
     <string name="voice_detail_standard">Normal</string>
     <string name="voice_detail_detailed">Detailed</string>
+    <string name="voice_ask_again">Ask Again</string>
+    <string name="voice_cmd_nearby_fuel">Nearest fuel</string>
+    <string name="voice_cmd_weather">Weather</string>
+    <string name="voice_cmd_night_mode">Night mode</string>
+    <string name="voice_ai_section_hint">Works out-of-the-box for navigation, nearby places, Spotify/YouTube Music playback, calls, volume, apps, weather, cockpit controls, and Wikipedia Q&amp;A. Optionally add a Gemini, Groq, or OpenAI key for full conversational AI.</string>
+    <string name="voice_ai_status_cloud">Cloud AI Copilot Active (%1$s)</string>
+    <string name="voice_ai_status_builtin">Built-in Car Assistant + Weather &amp; Wiki Ready</string>
+    <string name="voice_ai_ask_placeholder">Type a command or question (e.g. Play Tarkan, nearest gas station…)</string>
+    <string name="voice_ai_send">Send</string>
+    <string name="voice_ai_cloud_toggle">Cloud AI Brain (Gemini / Groq / OpenAI — Optional)</string>
+    <string name="voice_ai_cloud_hint">Pick a preset and paste your API key to enable full conversational AI with automatic car control.</string>
+    <string name="voice_ai_preset_gemini">Gemini</string>
+    <string name="voice_ai_preset_groq">Groq (Free)</string>
+    <string name="voice_ai_preset_openai">OpenAI</string>
+    <string name="voice_ai_preset_custom">Custom</string>
+    <string name="voice_ai_url_placeholder">Chat Completions URL (OpenAI-compatible)</string>
+    <string name="voice_ai_key_placeholder">API Key (Bearer)</string>
+    <string name="voice_ai_model_placeholder">Model (e.g. gemini-2.5-flash, llama-3.3-70b-versatile)</string>
+    <string name="voice_ai_save">Save AI Settings</string>
+    <string name="voice_ai_clear">Use Built-in Only</string>
+    <string name="voice_ai_clear_history">Reset Chat</string>
+    <string name="banner_ai_assistant_saved">AI assistant settings saved</string>
+    <string name="banner_ai_history_cleared">AI conversation memory cleared</string>
 </resources>

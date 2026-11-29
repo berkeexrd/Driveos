@@ -61,4 +61,25 @@ class MediaStateMapperTest {
         assertThat(state.playbackSpeed).isEqualTo(1f) // zero speed while PLAYING normalizes to 1f
         assertThat(state.estimatedPositionMs(2_000L)).isEqualTo(31_000L)
     }
+
+    @Test
+    fun `generates lookup artwork key even when MediaMetadata omits embedded art`() {
+        val meta = MetadataSnapshot(
+            title = "Kuzu Kuzu (Official Video)",
+            artist = "Tarkan",
+            artworkToken = null,
+        )
+        val key0 = MediaStateMapper.artworkKey("com.bt.music", meta, notifRevision = 0L)
+        val key1 = MediaStateMapper.artworkKey("com.bt.music", meta, notifRevision = 1L)
+        assertThat(key0).isNotNull()
+        assertThat(key1).isNotEqualTo(key0)
+
+        val cleaned = com.driveos.core.media.artwork.MediaArtworkProviderImpl.cleanQueryPart(meta.title)
+        assertThat(cleaned).isEqualTo("Kuzu Kuzu")
+
+        val extracted = com.driveos.core.media.artwork.MediaArtworkProviderImpl.extractItunesArtworkUrl(
+            """{"resultCount":1,"results":[{"artworkUrl100":"https:\/\/is1-ssl.mzstatic.com\/image\/thumb\/100x100bb.jpg"}]}""",
+        )
+        assertThat(extracted).isEqualTo("https://is1-ssl.mzstatic.com/image/thumb/100x100bb.jpg")
+    }
 }

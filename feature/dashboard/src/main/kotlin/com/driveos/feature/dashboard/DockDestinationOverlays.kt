@@ -2180,8 +2180,9 @@ private fun SettingsOverlayContent(
 
         HairlineDivider()
 
-        // Voice Assistant & Parked Quick-Command Test Chips
+        // Voice & AI Copilot Assistant Settings
         VoiceAssistantSettingsSection(
+            uiState = uiState,
             editable = editable,
             onEvent = onEvent,
         )
@@ -2233,10 +2234,18 @@ private fun ProjectionLaunchSection(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VoiceAssistantSettingsSection(
+    uiState: DashboardUiState,
     editable: Boolean,
     onEvent: (DashboardEvent) -> Unit,
 ) {
     val c = DriveTheme.colors
+    val aiCfg = uiState.aiAssistantConfig
+    var promptDraft by remember { mutableStateOf("") }
+    var showCloudForm by remember { mutableStateOf(aiCfg.hasRemoteLlm) }
+    var urlDraft by remember(aiCfg.apiUrl) { mutableStateOf(aiCfg.apiUrl) }
+    var keyDraft by remember(aiCfg.apiKey) { mutableStateOf(aiCfg.apiKey) }
+    var modelDraft by remember(aiCfg.model) { mutableStateOf(aiCfg.model) }
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeader(
             text = stringResource(R.string.voice_section_title),
@@ -2244,31 +2253,193 @@ private fun VoiceAssistantSettingsSection(
                 DriveButton(
                     text = stringResource(R.string.voice_trigger_desc),
                     glyph = DriveGlyph.MIC,
-                    style = DriveButtonStyle.SECONDARY,
+                    style = DriveButtonStyle.PRIMARY,
                     onClick = { onEvent(DashboardEvent.TriggerVoice) },
                 )
             },
         )
-        if (editable) {
+        Text(
+            text = stringResource(R.string.voice_ai_section_hint),
+            style = DriveTheme.typography.labelSmall,
+            color = c.textMuted,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            AccentDot(color = if (aiCfg.hasRemoteLlm) c.success else c.accent, size = 8.dp)
             Text(
-                text = stringResource(R.string.voice_test_hint),
-                style = DriveTheme.typography.labelSmall,
-                color = c.textMuted,
+                text = if (aiCfg.hasRemoteLlm) {
+                    stringResource(R.string.voice_ai_status_cloud, aiCfg.model)
+                } else {
+                    stringResource(R.string.voice_ai_status_builtin)
+                },
+                style = DriveTheme.typography.label,
+                color = c.textPrimary,
             )
-            val cmdHome = stringResource(R.string.voice_cmd_navigate_home)
-            val cmdPlay = stringResource(R.string.voice_cmd_play)
-            val cmdRead = stringResource(R.string.voice_cmd_read_last_message)
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                listOf(cmdHome, cmdPlay, cmdRead).forEach { cmd ->
-                    DriveButton(
-                        text = cmd,
-                        glyph = DriveGlyph.MIC,
-                        style = DriveButtonStyle.GHOST,
-                        onClick = { onEvent(DashboardEvent.SubmitVoiceTranscript(cmd)) },
+        }
+
+        // Direct interactive command/question input + quick driving chips
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedTextField(
+                value = promptDraft,
+                onValueChange = { promptDraft = it },
+                placeholder = { Text(stringResource(R.string.voice_ai_ask_placeholder)) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            DriveButton(
+                text = stringResource(R.string.voice_ai_send),
+                glyph = DriveGlyph.MIC,
+                style = DriveButtonStyle.SECONDARY,
+                enabled = promptDraft.isNotBlank(),
+                onClick = {
+                    val q = promptDraft.trim()
+                    if (q.isNotEmpty()) {
+                        onEvent(DashboardEvent.SubmitVoiceTranscript(q))
+                        promptDraft = ""
+                    }
+                },
+            )
+        }
+
+        val cmdFuel = stringResource(R.string.voice_cmd_nearby_fuel)
+        val cmdWeather = stringResource(R.string.voice_cmd_weather)
+        val cmdHome = stringResource(R.string.voice_cmd_navigate_home)
+        val cmdNight = stringResource(R.string.voice_cmd_night_mode)
+        val cmdPlay = stringResource(R.string.voice_cmd_play)
+        val cmdRead = stringResource(R.string.voice_cmd_read_last_message)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(cmdFuel, cmdWeather, cmdHome, cmdNight, cmdPlay, cmdRead).forEach { cmd ->
+                DriveButton(
+                    text = cmd,
+                    glyph = DriveGlyph.MIC,
+                    style = DriveButtonStyle.GHOST,
+                    onClick = { onEvent(DashboardEvent.SubmitVoiceTranscript(cmd)) },
+                )
+            }
+        }
+
+        if (editable) {
+            DriveButton(
+                text = stringResource(R.string.voice_ai_cloud_toggle),
+                glyph = if (showCloudForm) DriveGlyph.CHEVRON_UP else DriveGlyph.CHEVRON_DOWN,
+                style = DriveButtonStyle.GHOST,
+                onClick = { showCloudForm = !showCloudForm },
+            )
+            if (showCloudForm) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(DriveTheme.dimens.buttonShape)
+                        .background(c.activePill)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.voice_ai_cloud_hint),
+                        style = DriveTheme.typography.labelSmall,
+                        color = c.textMuted,
                     )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DriveButton(
+                            text = stringResource(R.string.voice_ai_preset_gemini),
+                            style = if (urlDraft == com.driveos.core.model.AiAssistantConfig.GEMINI_OPENAI_URL) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
+                            onClick = {
+                                urlDraft = com.driveos.core.model.AiAssistantConfig.GEMINI_OPENAI_URL
+                                modelDraft = "gemini-2.5-flash"
+                            },
+                        )
+                        DriveButton(
+                            text = stringResource(R.string.voice_ai_preset_groq),
+                            style = if (urlDraft == com.driveos.core.model.AiAssistantConfig.GROQ_OPENAI_URL) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
+                            onClick = {
+                                urlDraft = com.driveos.core.model.AiAssistantConfig.GROQ_OPENAI_URL
+                                modelDraft = "llama-3.3-70b-versatile"
+                            },
+                        )
+                        DriveButton(
+                            text = stringResource(R.string.voice_ai_preset_openai),
+                            style = if (urlDraft == com.driveos.core.model.AiAssistantConfig.OPENAI_URL) DriveButtonStyle.PRIMARY else DriveButtonStyle.SECONDARY,
+                            onClick = {
+                                urlDraft = com.driveos.core.model.AiAssistantConfig.OPENAI_URL
+                                modelDraft = "gpt-4o-mini"
+                            },
+                        )
+                    }
+                    OutlinedTextField(
+                        value = urlDraft,
+                        onValueChange = { urlDraft = it },
+                        placeholder = { Text(stringResource(R.string.voice_ai_url_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = keyDraft,
+                        onValueChange = { keyDraft = it },
+                        placeholder = { Text(stringResource(R.string.voice_ai_key_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = modelDraft,
+                        onValueChange = { modelDraft = it },
+                        placeholder = { Text(stringResource(R.string.voice_ai_model_placeholder)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        DriveButton(
+                            text = stringResource(R.string.voice_ai_save),
+                            glyph = DriveGlyph.CHECK,
+                            style = DriveButtonStyle.PRIMARY,
+                            onClick = {
+                                onEvent(
+                                    DashboardEvent.UpdateAiAssistantConfig(
+                                        com.driveos.core.model.AiAssistantConfig(
+                                            enabled = true,
+                                            apiUrl = urlDraft,
+                                            apiKey = keyDraft,
+                                            model = modelDraft,
+                                        ),
+                                    ),
+                                )
+                            },
+                        )
+                        DriveButton(
+                            text = stringResource(R.string.voice_ai_clear),
+                            style = DriveButtonStyle.SECONDARY,
+                            onClick = {
+                                urlDraft = ""
+                                keyDraft = ""
+                                modelDraft = com.driveos.core.model.AiAssistantConfig.DEFAULT_MODEL
+                                onEvent(
+                                    DashboardEvent.UpdateAiAssistantConfig(
+                                        com.driveos.core.model.AiAssistantConfig(enabled = true),
+                                    ),
+                                )
+                            },
+                        )
+                        DriveButton(
+                            text = stringResource(R.string.voice_ai_clear_history),
+                            glyph = DriveGlyph.RESET,
+                            style = DriveButtonStyle.GHOST,
+                            onClick = { onEvent(DashboardEvent.ClearAiConversation) },
+                        )
+                    }
                 }
             }
         }

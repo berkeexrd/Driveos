@@ -466,4 +466,27 @@
     <string name="voice_detail_minimal">Sade</string>
     <string name="voice_detail_standard">Normal</string>
     <string name="voice_detail_detailed">Detaylı</string>
+    <string name="voice_ask_again">Tekrar Sor</string>
+    <string name="voice_cmd_nearby_fuel">En yakın benzinlik</string>
+    <string name="voice_cmd_weather">Hava nasıl?</string>
+    <string name="voice_cmd_night_mode">Gece modu</string>
+    <string name="voice_ai_section_hint">Kurulum gerektirmeden yol tarifi, yakındaki yerler, Spotify/YouTube şarkı çalma, rehberden arama, ses kontrolü, uygulama açma, hava durumu, kokpit ayarları ve genel bilgi sorularında çalışır. İstersen Gemini, Groq veya OpenAI anahtarı ekleyerek tam sohbetli yapay zekayı açabilirsin.</string>
+    <string name="voice_ai_status_cloud">Bulut Yapay Zeka Aktif (%1$s)</string>
+    <string name="voice_ai_status_builtin">Dahili Araç Asistanı + Hava Durumu &amp; Bilgi Hazır</string>
+    <string name="voice_ai_ask_placeholder">Komut veya soru yaz (örn. Tarkan çal, en yakın benzinlik…)</string>
+    <string name="voice_ai_send">Gönder</string>
+    <string name="voice_ai_cloud_toggle">Bulut Yapay Zeka Bağlantısı (Gemini / Groq / OpenAI — İsteğe Bağlı)</string>
+    <string name="voice_ai_cloud_hint">Bir sağlayıcı seçip API anahtarını yapıştırdığında asistan hem doğal sohbet eder hem de araç içi komutları otomatik uygular.</string>
+    <string name="voice_ai_preset_gemini">Gemini</string>
+    <string name="voice_ai_preset_groq">Groq (Ücretsiz)</string>
+    <string name="voice_ai_preset_openai">OpenAI</string>
+    <string name="voice_ai_preset_custom">Özel</string>
+    <string name="voice_ai_url_placeholder">Chat Completions URL (OpenAI uyumlu)</string>
+    <string name="voice_ai_key_placeholder">API Anahtarı (Bearer)</string>
+    <string name="voice_ai_model_placeholder">Model (örn. gemini-2.5-flash, llama-3.3-70b-versatile)</string>
+    <string name="voice_ai_save">Yapay Zeka Kaydet</string>
+    <string name="voice_ai_clear">Sadece Dahili Kullan</string>
+    <string name="voice_ai_clear_history">Sohbeti Sıfırla</string>
+    <string name="banner_ai_assistant_saved">Yapay zeka asistan ayarları kaydedildi</string>
+    <string name="banner_ai_history_cleared">Asistan sohbet geçmişi temizlendi</string>
 </resources>

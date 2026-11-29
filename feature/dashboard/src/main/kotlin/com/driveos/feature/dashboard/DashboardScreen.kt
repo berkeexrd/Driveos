@@ -1755,11 +1755,13 @@ internal fun VoiceAssistantPill(
 ) {
     val c = DriveTheme.colors
     val voiceState = uiState.voiceState
-    val isParked = uiState.uxRestrictions.settingsEditingAllowed
 
     val statusText = when (voiceState) {
         VoiceAssistantState.Idle -> return
-        VoiceAssistantState.Listening -> stringResource(R.string.voice_listening)
+        VoiceAssistantState.Listening -> {
+            val partial = uiState.voicePartialTranscript.trim()
+            if (partial.isNotEmpty()) "“$partial”" else stringResource(R.string.voice_listening)
+        }
         is VoiceAssistantState.Processing -> stringResource(R.string.voice_processing, voiceState.transcript)
         is VoiceAssistantState.Executed -> voiceState.outcome.spokenResponse
         is VoiceAssistantState.Unavailable -> voiceState.reason
@@ -1770,6 +1772,11 @@ internal fun VoiceAssistantPill(
         is VoiceAssistantState.Executed -> if (voiceState.outcome.succeeded) c.success else c.warning
         is VoiceAssistantState.Unavailable -> c.warning
         VoiceAssistantState.Idle -> c.textMuted
+    }
+    val dotSize = if (voiceState is VoiceAssistantState.Listening) {
+        (10f + uiState.voiceAudioLevel.coerceIn(0f, 1f) * 7f).dp
+    } else {
+        10.dp
     }
 
     GlassPanel(modifier = modifier.semantics { testTag = "voice_assistant_pill" }) {
@@ -1782,16 +1789,24 @@ internal fun VoiceAssistantPill(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AccentDot(color = tint, size = 10.dp)
+                AccentDot(color = tint, size = dotSize)
                 DriveIcon(DriveGlyph.MIC, contentDescription = null, tint = tint, size = 22.dp)
                 Text(
                     text = statusText,
                     style = DriveTheme.typography.labelLarge,
                     color = c.textPrimary,
-                    maxLines = 2,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (voiceState is VoiceAssistantState.Executed) {
+                    DriveButton(
+                        text = stringResource(R.string.voice_ask_again),
+                        glyph = DriveGlyph.MIC,
+                        style = DriveButtonStyle.PRIMARY,
+                        onClick = { onEvent(DashboardEvent.TriggerVoice) },
+                    )
+                }
                 DriveButton(
                     text = stringResource(R.string.voice_stop),
                     glyph = DriveGlyph.CLOSE,
@@ -1800,15 +1815,16 @@ internal fun VoiceAssistantPill(
                 )
             }
 
-            if (isParked && voiceState is VoiceAssistantState.Listening) {
+            if (voiceState is VoiceAssistantState.Listening) {
+                val cmdFuel = stringResource(R.string.voice_cmd_nearby_fuel)
+                val cmdWeather = stringResource(R.string.voice_cmd_weather)
                 val cmdHome = stringResource(R.string.voice_cmd_navigate_home)
                 val cmdPlay = stringResource(R.string.voice_cmd_play)
-                val cmdRead = stringResource(R.string.voice_cmd_read_last_message)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    listOf(cmdHome, cmdPlay, cmdRead).forEach { cmd ->
+                    listOf(cmdFuel, cmdWeather, cmdHome, cmdPlay).forEach { cmd ->
                         DriveButton(
                             text = cmd,
                             style = DriveButtonStyle.GHOST,

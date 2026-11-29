@@ -183,6 +183,9 @@ data class DashboardUiState(
     val drivingState: DrivingState = DrivingState.PARKED,
     val uxRestrictions: UxRestrictions = UxRestrictions.Unrestricted,
     val voiceState: VoiceAssistantState = VoiceAssistantState.Idle,
+    val voicePartialTranscript: String = "",
+    val voiceAudioLevel: Float = 0f,
+    val aiAssistantConfig: com.driveos.core.model.AiAssistantConfig = com.driveos.core.model.AiAssistantConfig(),
     val nowEpochMs: Long = 0L,
     val elapsedRealtimeMs: Long = 0L,
     val overlay: DashboardOverlayState = DashboardOverlayState(),
@@ -245,6 +248,8 @@ sealed interface DashboardEvent {
     data object TriggerVoice : DashboardEvent
     data class SubmitVoiceTranscript(val transcript: String) : DashboardEvent
     data object StopVoiceListening : DashboardEvent
+    data class UpdateAiAssistantConfig(val config: com.driveos.core.model.AiAssistantConfig) : DashboardEvent
+    data object ClearAiConversation : DashboardEvent
     data object DismissBanner : DashboardEvent
 
     // Navigation

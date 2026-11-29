@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -281,6 +282,80 @@ class VoiceCommandEngineTest {
         bgScope.advanceTimeBy(250L)
         bgScope.runCurrent()
         assertThat(assistant.state.value).isEqualTo(VoiceAssistantState.Idle)
+    }
+
+    @Test
+    fun `parses natural Turkish and English Google-Assistant-style driving commands`() {
+        assertThat(VoiceCommandParser.parse("Hey DriveOS beni Kadıköy'e götürür müsün"))
+            .isEqualTo(VoiceCommand.NavigateTo("Kadıköy"))
+        assertThat(VoiceCommandParser.parse("Sabiha Gökçen Havalimanı'na rota çiz"))
+            .isEqualTo(VoiceCommand.NavigateTo("Sabiha Gökçen Havalimanı"))
+        assertThat(VoiceCommandParser.parse("en yakın benzinlik"))
+            .isEqualTo(VoiceCommand.SearchNearby("fuel", "Akaryakıt istasyonu"))
+        assertThat(VoiceCommandParser.parse("yakındaki eczane"))
+            .isEqualTo(VoiceCommand.SearchNearby("pharmacy", "Eczane"))
+        assertThat(VoiceCommandParser.parse("Spotify'da Tarkan çal"))
+            .isEqualTo(VoiceCommand.PlayMusic("Tarkan"))
+        assertThat(VoiceCommandParser.parse("play Daft Punk on Spotify"))
+            .isEqualTo(VoiceCommand.PlayMusic("Daft Punk"))
+        assertThat(VoiceCommandParser.parse("sesi yüzde 70 yap"))
+            .isEqualTo(VoiceCommand.AdjustVolume(com.driveos.core.model.VolumeAction.SET, 70))
+        assertThat(VoiceCommandParser.parse("sesi yükselt"))
+            .isEqualTo(VoiceCommand.AdjustVolume(com.driveos.core.model.VolumeAction.UP))
+        assertThat(VoiceCommandParser.parse("gece moduna geç"))
+            .isEqualTo(VoiceCommand.SetThemeMode(com.driveos.core.model.DayNightMode.NIGHT))
+        assertThat(VoiceCommandParser.parse("uydu haritasına geç"))
+            .isEqualTo(VoiceCommand.SetMapStyle("SATELLITE"))
+        assertThat(VoiceCommandParser.parse("kamerayı aç"))
+            .isEqualTo(VoiceCommand.OpenPanel(com.driveos.core.model.DockDestination.CAMERA))
+        assertThat(VoiceCommandParser.parse("Spotify'ı aç"))
+            .isEqualTo(VoiceCommand.OpenApp("Spotify"))
+        assertThat(VoiceCommandParser.parse("0532 123 45 67 ara"))
+            .isEqualTo(VoiceCommand.DialNumber("05321234567"))
+        assertThat(VoiceCommandParser.parse("İstanbul'da hava nasıl?"))
+            .isEqualTo(VoiceCommand.QueryWeather("İstanbul"))
+        assertThat(VoiceCommandParser.parse("ne kadar yol kaldı"))
+            .isEqualTo(VoiceCommand.QueryRouteStatus)
+        assertThat(VoiceCommandParser.parse("25 çarpı 4 kaç eder"))
+            .isEqualTo(VoiceCommand.Calculate("25 carpi 4"))
+    }
+
+    @Test
+    fun `executes Turkish suffix contact match, math, route status, and cockpit UI actions`() = runTest {
+        val env = TestEnv()
+        val mom = FavoriteContact("m1", "Anne", "+905321112233")
+        env.comms.favoritesFlow.value = listOf(mom)
+
+        // "Annemi ara" should match contact saved as "Anne"
+        val callMom = env.executor.executeTranscript("Annemi ara")
+        assertThat(callMom.succeeded).isTrue()
+        assertThat(env.comms.calledContacts).containsExactly(mom)
+
+        // Math & unit conversion
+        val calc = env.executor.executeTranscript("25 çarpı 4 kaç eder")
+        assertThat(calc.succeeded).isTrue()
+        assertThat(calc.spokenResponse).contains("100")
+
+        val miles = env.executor.executeTranscript("100 mil kaç kilometre")
+        assertThat(miles.succeeded).isTrue()
+        assertThat(miles.spokenResponse).contains("160.93")
+
+        // Cockpit UI actions emit directly without crashing
+        val emitted = mutableListOf<com.driveos.core.model.VoiceUiAction>()
+        val collectJob = backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) {
+            env.executor.uiActions.collect { emitted += it }
+        }
+        assertThat(env.executor.executeTranscript("gece moduna geç").succeeded).isTrue()
+        assertThat(env.executor.executeTranscript("uydu haritasına geç").succeeded).isTrue()
+        assertThat(env.executor.executeTranscript("kamerayı aç").succeeded).isTrue()
+        assertThat(env.executor.executeTranscript("haritayı yaklaştır").succeeded).isTrue()
+        assertThat(emitted).containsAtLeast(
+            com.driveos.core.model.VoiceUiAction.SetDayNight(com.driveos.core.model.DayNightMode.NIGHT),
+            com.driveos.core.model.VoiceUiAction.SetMapStyle("SATELLITE"),
+            com.driveos.core.model.VoiceUiAction.OpenDock(com.driveos.core.model.DockDestination.CAMERA),
+            com.driveos.core.model.VoiceUiAction.MapZoomIn,
+        )
+        collectJob.cancel()
     }
 
     private class TestEnv {

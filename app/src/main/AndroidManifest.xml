@@ -87,6 +87,12 @@
         <intent>
             <action android:name="android.intent.action.ASSIST" />
         </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+        </intent>
         <!-- Third-party DriveOS glanceable widget plugins (Phase 2) -->
         <intent>
             <action android:name="com.driveos.plugin.WIDGET" />

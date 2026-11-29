@@ -90,7 +90,7 @@ object MediaStateMapper {
             artist = artist,
             album = album,
             durationMs = metadata.durationMs?.takeIf { it > 0 },
-            artworkKey = if (metadata.artworkToken != null) artworkKey else null,
+            artworkKey = artworkKey,
         )
     }
 
@@ -123,10 +123,17 @@ object MediaStateMapper {
         )
     }
 
-    /** Opaque artwork key: changes whenever source, item or artwork identity changes. */
-    fun artworkKey(packageName: String, metadata: MetadataSnapshot?): String? {
-        val token = metadata?.artworkToken ?: return null
-        return listOf(packageName, metadata.title.orEmpty(), metadata.artist.orEmpty(), metadata.album.orEmpty(), token)
+    /**
+     * Opaque artwork key: changes whenever source, track, artwork token, or notification artwork revision changes.
+     * Returns a non-null lookup key whenever track title/artist metadata is present so notification largeIcon and
+     * online cover-art fallbacks still run for players (like Bluetooth AVRCP) that omit MediaMetadata artwork.
+     */
+    fun artworkKey(packageName: String, metadata: MetadataSnapshot?, notifRevision: Long = 0L): String? {
+        if (metadata == null) return null
+        val title = metadata.title.clean() ?: metadata.displayTitle.clean()
+        val artist = metadata.artist.clean() ?: metadata.albumArtist.clean() ?: metadata.displaySubtitle.clean()
+        val token = metadata.artworkToken ?: if (title != null || artist != null) "lookup:n$notifRevision" else return null
+        return listOf(packageName, title.orEmpty(), artist.orEmpty(), metadata.album.clean().orEmpty(), token)
             .joinToString(separator = "|")
     }
 

@@ -23,6 +23,7 @@ internal object SimpleHttp {
         connectTimeoutMs: Int = 8_000,
         readTimeoutMs: Int = 15_000,
         maxBytes: Int = 4 * 1024 * 1024,
+        headers: Map<String, String> = emptyMap(),
     ): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
@@ -34,6 +35,9 @@ internal object SimpleHttp {
             conn.setRequestProperty("User-Agent", userAgent)
             conn.setRequestProperty("Accept", "application/json")
             conn.setRequestProperty("Accept-Encoding", "gzip")
+            for ((k, v) in headers) {
+                conn.setRequestProperty(k, v)
+            }
             if (body != null) {
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", contentType ?: "application/x-www-form-urlencoded")

@@ -60,10 +60,14 @@ internal object SessionSnapshots {
             val bmp = runCatching { m.getBitmap(key) }.getOrNull() ?: continue
             return "b" + bitmapFingerprint(bmp)
         }
+        val descBmp = runCatching { m.description?.iconBitmap }.getOrNull()
+        if (descBmp != null) return "b" + bitmapFingerprint(descBmp)
         for (key in URI_KEYS) {
             val uri = m.getString(key)?.trim()
             if (!uri.isNullOrEmpty()) return "u" + Integer.toHexString(uri.hashCode())
         }
+        val descUri = runCatching { m.description?.iconUri?.toString()?.trim() }.getOrNull()
+        if (!descUri.isNullOrEmpty()) return "u" + Integer.toHexString(descUri.hashCode())
         return null
     }
 
